@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="Docs/RiplaxLogo.png" alt="Riplax Logo" width="280"/>
+  <img src="Assets/Docs/RiplaxLogo.png" alt="Riplax Logo" width="280"/>
 </p>
 
 # Riplax
@@ -13,23 +13,23 @@ A Unity 2D behavior AI framework for enemies. Features action chains with trigge
 ```mermaid
 flowchart TB
     subgraph EnemyBehaviour2D
-        SS[SensorySystem<br/>• Vision cone<br/>• Noise range<br/>• Collisions]
-        DS[DecisionSystem<br/>• Picks chain by<br/>trigger & probability]
-        AS[AStar2D<br/>• Pathfinding<br/>• Ground tiles]
+        SS["SensorySystem<br/>• Vision cone<br/>• Noise range<br/>• Collisions"]
+        DS["DecisionSystem<br/>• Picks chain by<br/>trigger & probability"]
+        AS["AStar2D<br/>• Pathfinding<br/>• Ground tiles"]
         
         SS --> T
         DS --> T
         
-        T[EnemyActionTrigger<br/>NothingToDo | NoticedPlayerSight<br/>PlayerCollision | TookDamage | ...]
+        T["EnemyActionTrigger<br/>NothingToDo, NoticedPlayerSight,<br/>PlayerCollision, TookDamage, ..."]
         T --> AC
         
-        AC[ActionChain2D]
-        subgraph AC[ActionChain2D]
-            A1[Action 1] --> A2[Action 2] --> A3[Action 3]
+        AC["ActionChain2D"]
+        subgraph AC["ActionChain2D"]
+            A1["Action 1"] --> A2["Action 2"] --> A3["Action 3"]
         end
     end
     
-    subgraph Actions[EnemyAction2D - ScriptableObjects]
+    subgraph Actions["EnemyAction2D - ScriptableObjects"]
         PatrolAction
         AttackAction
         RunToPlayerAction
@@ -118,7 +118,7 @@ Add `WorldContext2D` to your scene with:
 
 ## Example
 
-See [DemoScene](DemoScene/) for a complete working example with multiple enemy types and action configurations.
+See [Assets/DemoScene/](Assets/DemoScene/) for a complete working example with multiple enemy types and action configurations.
 
 ---
 
