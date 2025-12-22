@@ -8,45 +8,6 @@ A Unity 2D behavior AI framework for enemies. Features action chains with trigge
 
 ---
 
-## Architecture
-
-```mermaid
-flowchart TB
-    subgraph EnemyBehaviour2D
-        SS["SensorySystem<br/>• Vision cone<br/>• Noise range<br/>• Collisions"]
-        DS["DecisionSystem<br/>• Picks chain by<br/>trigger & probability"]
-        AS["AStar2D<br/>• Pathfinding<br/>• Ground tiles"]
-        
-        SS --> T
-        DS --> T
-        
-        T["EnemyActionTrigger<br/>NothingToDo, NoticedPlayerSight,<br/>PlayerCollision, TookDamage, ..."]
-        T --> AC
-        
-        AC["ActionChain2D"]
-        subgraph AC["ActionChain2D"]
-            A1["Action 1"] --> A2["Action 2"] --> A3["Action 3"]
-        end
-    end
-    
-    subgraph Actions["EnemyAction2D - ScriptableObjects"]
-        PatrolAction
-        AttackAction
-        RunToPlayerAction
-        FlyToPlayerAction
-        YellAction
-        DefendAction
-        HealAction
-        StopAction
-        WaitAction
-        ReturnHomeAction
-    end
-    
-    AC -.-> Actions
-```
-
----
-
 ## Minimal Setup
 
 ### 1. Create Enemy Context
@@ -120,6 +81,8 @@ Add `WorldContext2D` to your scene with:
 
 See [Assets/DemoScene/](Assets/DemoScene/) for a complete working example with multiple enemy types and action configurations.
 
+> **Note:** Demo scene uses assets from [Prehistoric Platformer](https://www.gamedevmarket.net/asset/prehistoric-platformer-1-and-2-5284) by GameDev Market.
+
 ---
 
 ## Available Actions
@@ -158,7 +121,45 @@ See [Assets/DemoScene/](Assets/DemoScene/) for a complete working example with m
 
 ---
 
+## Architecture
+
+```mermaid
+flowchart TB
+    subgraph EnemyBehaviour2D
+        SS["SensorySystem<br/>• Vision cone<br/>• Noise range<br/>• Collisions"]
+        DS["DecisionSystem<br/>• Picks chain by<br/>trigger & probability"]
+        AS["AStar2D<br/>• Pathfinding<br/>• Ground tiles"]
+        
+        SS --> T
+        DS --> T
+        
+        T["EnemyActionTrigger<br/>NothingToDo, NoticedPlayerSight,<br/>PlayerCollision, TookDamage, ..."]
+        T --> AC
+        
+        AC["ActionChain2D"]
+        subgraph AC["ActionChain2D"]
+            A1["Action 1"] --> A2["Action 2"] --> A3["Action 3"]
+        end
+    end
+    
+    subgraph Actions["EnemyAction2D - ScriptableObjects"]
+        PatrolAction
+        AttackAction
+        RunToPlayerAction
+        FlyToPlayerAction
+        YellAction
+        DefendAction
+        HealAction
+        StopAction
+        WaitAction
+        ReturnHomeAction
+    end
+    
+    AC -.-> Actions
+```
+
+---
+
 ## License
 
 This project is licensed under the [Riplax License](LICENSE) — free for personal and commercial use with attribution required.
-
