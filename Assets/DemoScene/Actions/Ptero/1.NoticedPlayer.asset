@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6179250a7df5447c920d8adcf8f24ade, type: 3}
+  m_Name: 1.NoticedPlayer
+  m_EditorClassIdentifier: Assembly-CSharp::Riplax.ActionChain2D
+  nature: 1
+  trigger: 1
+  probability: 0
+  actions:
+  - {fileID: 11400000, guid: a6118bcb9d4504090b042e80d0cc1a31, type: 2}
+  - {fileID: 11400000, guid: f7f0a67238f7848868986eb0a99d0581, type: 2}
+  - {fileID: 11400000, guid: 7972df422a1de4599af8182dfae848cf, type: 2}
+  - {fileID: 11400000, guid: f415712217c6e43a482c5a822b9360bc, type: 2}

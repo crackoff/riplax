@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6179250a7df5447c920d8adcf8f24ade, type: 3}
+  m_Name: 1.NoticedPlayerHear
+  m_EditorClassIdentifier: Assembly-CSharp::Riplax.ActionChain2D
+  nature: 1
+  trigger: 2
+  probability: 0
+  actions:
+  - {fileID: 11400000, guid: d25ab2d51a02e4d8897e2fcd7a25fe5f, type: 2}
+  - {fileID: 11400000, guid: cc21f40d12cdf4917bdb02d643398b65, type: 2}
+  - {fileID: 11400000, guid: b55070f2a1c4e4295a0d9164f741c3e8, type: 2}
