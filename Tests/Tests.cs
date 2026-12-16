@@ -19,6 +19,7 @@ public partial class Tests : Node
             Chains();
             Ground();
             Paths();
+            Regressions();
             GD.Print($"PASS {_checks} checks");
             GetTree().Quit();
         }
@@ -37,7 +38,8 @@ public partial class Tests : Node
 
     private TestEnemy Enemy(params ActionChain3D[] chains)
     {
-        var e = new TestEnemy { World = _world, actionChains = chains, flying = true };
+        var e = new TestEnemy { World = _world, actionChains = chains, flying = true,
+            parameters = [new EnemyParameter { parameterName = "Energy", maxValue = 1, recoverySpeed = 2 }] };
         e.AddChild(new SensorySystem { Name = "Sensors", noiseReactionRange = 0.5f });
         e.AddChild(new RandomDecisionSystem { Name = "DecisionSystem" });
         e.AddChild(new NavigationAgent3D { Name = "Agent" });
@@ -119,5 +121,34 @@ public partial class Tests : Node
               Mathf.IsEqualApprox(field[6, 0, 6].g, 8 + 2 * Mathf.Sqrt(2)), "Cheaper route to discovered node");
         s.o = true;
         Check(!a.TryFindPath(s, end, out _), "Blocked target");
+    }
+
+    private void Regressions()
+    {
+        _player.Position = Vector3.Back * 0.25f;
+        var e = Enemy(
+            new ActionChain3D { trigger = EnemyActionTrigger.NoticedPlayerNoise, actions = [new StopAction()] },
+            new ActionChain3D { trigger = EnemyActionTrigger.PlayerHasGone, actions = [new WaitTimeAction()] });
+        e.TookDamageInThisFrame = true;
+        e.TrySetParamValue("Energy", 0.95f);
+        e._PhysicsProcess(0.1);
+        Check(e.TryGetParamValue("Energy", out var v) && v == 1, "Recovery capped");
+        e._PhysicsProcess(0.1);
+        Check(e.CurrentAction == null, "Still audible");
+        _player.Position = Vector3.Back * 9;
+        e._PhysicsProcess(0.1);
+        Check(e.CurrentAction is WaitTimeAction, "Lost contact");
+
+        e = Enemy(new ActionChain3D { actions = [
+            new WaitTimeAction { timeSeconds = 0.1f }, new TurnToPlayerAction { delay = 0.1f }, new DefendAction()] });
+        e.TookDamageInThisFrame = true;
+        e._PhysicsProcess(0.1);
+        Check(e.CurrentAction is WaitTimeAction, "Missing chain falls through");
+        e._PhysicsProcess(0.1);
+        e._PhysicsProcess(0.1);
+        Check(e.DamageReduction.reduction > 0, "Timed actions advance at boundary");
+        e.dead = true;
+        e._PhysicsProcess(0.1);
+        Check(e.CurrentAction == null && e.DamageReduction.reduction == 0, "Death breaks defence");
     }
 }

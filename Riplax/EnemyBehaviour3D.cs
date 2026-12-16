@@ -65,7 +65,15 @@ namespace Riplax
 
         public override void _PhysicsProcess(double delta)
         {
-            if (EnemyContext.IsDead()) return;
+            if (EnemyContext.IsDead())
+            {
+                ClearActionChain();
+                Velocity = Vector3.Zero;
+                SetPhysicsProcess(false);
+                return;
+            }
+
+            Sensors.UpdateSensors();
             Delta = (float)delta;
 
             if (_currentAction != null)
@@ -80,7 +88,7 @@ namespace Riplax
             foreach (var p in parameters)
             {
                 if (_currentParamValues[p.parameterName] < p.maxValue)
-                    _currentParamValues[p.parameterName] += p.recoverySpeed * Delta;
+                    _currentParamValues[p.parameterName] = Mathf.Min(p.maxValue, _currentParamValues[p.parameterName] + p.recoverySpeed * Delta);
             }
 
             var v = Speed;
@@ -111,22 +119,21 @@ namespace Riplax
             (() => Sensors.EnemyCollision,                                  EnemyActionTrigger.EnemyCollision),
             (() => Sensors.CanHearPlayer() && !Sensors.PlayerAudible,       EnemyActionTrigger.NoticedPlayerNoise),
             (() => Sensors.CanSeePlayer() && !Sensors.PlayerInSight,        EnemyActionTrigger.NoticedPlayerSight),
-            (() => (Sensors.CanSeePlayer() || Sensors.CanHearPlayer()) && Sensors.PlayerInSight,
+            (() => (Sensors.CanSeePlayer() || Sensors.CanHearPlayer()) && (Sensors.PlayerInSight || Sensors.PlayerAudible),
                                                                             EnemyActionTrigger.PlayerIsStillNear),
-            (() => Sensors.PlayerInSight || Sensors.PlayerAudible,          EnemyActionTrigger.PlayerHasGone),
-            (() => _currentAction == null,                                         EnemyActionTrigger.NothingToDo),
+            (() => (Sensors.PlayerInSight || Sensors.PlayerAudible) && !Sensors.CanSeePlayer() && !Sensors.CanHearPlayer(),
+                                                                            EnemyActionTrigger.PlayerHasGone),
+            (() => _currentAction == null,                                  EnemyActionTrigger.NothingToDo),
         };
 
         private void InitActionChain()
         {
             foreach (var (condition, trigger) in _actionTriggers)
             {
-                if (!condition()) continue;
-                if (_actionChains.TryGetValue(trigger, out var chains))
-                {
-                    var chain = DecisionSystem.Pick(chains);
-                    foreach (var t in chain.actions) _actionsQueue.Enqueue(t);
-                }
+                if (!_actionChains.TryGetValue(trigger, out var chains) || !condition()) continue;
+                var chain = DecisionSystem.Pick(chains);
+                if (chain == null || chain.actions.Length == 0) continue;
+                foreach (var t in chain.actions) _actionsQueue.Enqueue(t);
                 break;
             }
 
@@ -147,6 +154,8 @@ namespace Riplax
         private void ClearActionChain()
         {
             _currentAction?.Break(this);
+            (_currentCoroutine as IDisposable)?.Dispose();
+            Stop();
             _currentCoroutine = null;
             _currentAction = null;
             _actionsQueue.Clear();
@@ -172,6 +181,8 @@ namespace Riplax
         #endregion
 
         #region Pathfinding
+        private bool _hasPath;
+
         public bool MoveTo(Vector3 target, float speed)
         {
             var next = target;
@@ -179,7 +190,11 @@ namespace Riplax
             {
                 if (Agent == null) return false;
                 if (NavigationServer3D.MapGetIterationId(Agent.GetNavigationMap()) == 0) return true;
-                Agent.TargetPosition = target;
+                if (!_hasPath || Agent.TargetPosition.DistanceSquaredTo(target) > 0.25f)
+                {
+                    Agent.TargetPosition = target;
+                    _hasPath = true;
+                }
                 next = Agent.GetNextPathPosition();
                 if (!Agent.IsTargetReachable()) return false;
                 next.Y = GlobalPosition.Y;
@@ -216,6 +231,7 @@ namespace Riplax
         public void Stop()
         {
             Speed = Vector3.Zero;
+            _hasPath = false;
             Audio?.Stop();
             Play("Idle");
         }

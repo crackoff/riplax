@@ -17,8 +17,10 @@ namespace Riplax
         {
             e.Speed = Vector3.Zero;
             e.Play(animationName, clip);
+            var started = false;
+            using var state = new StringName(animationName);
             yield return null;
-            while (!Helpers.AnimationEnded(e.Animator, animationName)) yield return null;
+            while (!Helpers.AnimationEnded(e.Animator, state, ref started)) yield return null;
             e.EnemyContext.Heal(hpRestore);
             e.Play("Idle");
         }

@@ -19,8 +19,10 @@ namespace Riplax
 
             e.EnemyContext.AttackCallback(ResourceName, cost);
             e.Play(animatorAttackState, clip);
+            var started = false;
+            using var state = new StringName(animatorAttackState);
             yield return null;
-            while (!Helpers.AnimationEnded(e.Animator, animatorAttackState)) yield return null;
+            while (!Helpers.AnimationEnded(e.Animator, state, ref started)) yield return null;
             e.Play("Idle");
         }
 

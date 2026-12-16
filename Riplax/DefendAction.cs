@@ -34,7 +34,7 @@ namespace Riplax
 
         public override bool InterruptibleByCollision => resetAfterHit;
         public override bool InterruptibleByNotice => false;
-        public override float Timeout => timeMax;
+        public override float Timeout => 0;
 
         public override string ToString() => "Defend";
     }

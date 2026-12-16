@@ -34,7 +34,21 @@ namespace Riplax
             AddChild(_ray);
         }
 
-        public bool IsPlayerVisible()
+        private bool _visible;
+        private bool _seen;
+        private bool _heard;
+        private float _distance;
+
+        public void UpdateSensors()
+        {
+            _distance = GlobalPosition.DistanceTo(World.PlayerPosition);
+            _heard = !World.IsPlayerDead && _distance <= noiseReactionRange;
+            var inSector = _distance <= visionReactionRange && IsPlayerInVisionSector(visionSector);
+            _visible = !World.IsPlayerDead && (inSector || _distance <= attackRange) && CheckVisibility();
+            _seen = inSector && _visible;
+        }
+
+        private bool CheckVisibility()
         {
             _ray.CollisionMask = World.occluderLayers;
             _ray.TargetPosition = ToLocal(World.PlayerPosition);
@@ -42,7 +56,9 @@ namespace Riplax
             return !_ray.IsColliding();
         }
 
-        public bool PlayerInRadius(float radius) => GlobalPosition.DistanceSquaredTo(World.PlayerPosition) <= radius * radius;
+        public bool IsPlayerVisible() => _visible;
+
+        public bool PlayerInRadius(float radius) => _distance <= radius;
 
         public bool IsPlayerInVisionSector(float sectorAngleDeg)
         {
@@ -50,9 +66,9 @@ namespace Riplax
             return Mathf.Abs(Mathf.Atan2(toPlayer.X, -toPlayer.Z)) <= Mathf.DegToRad(sectorAngleDeg / 2f);
         }
 
-        public bool CanSeePlayer() => PlayerInRadius(visionReactionRange) && IsPlayerInVisionSector(visionSector) && IsPlayerVisible();
+        public bool CanSeePlayer() => _seen;
 
-        public bool CanHearPlayer() => PlayerInRadius(noiseReactionRange);
+        public bool CanHearPlayer() => _heard;
 
         public void SetTrigger(Trigger t)
         {

@@ -4,9 +4,13 @@ namespace Riplax
 {
     public static class Helpers
     {
-        public static bool AnimationEnded(AnimationNodeStateMachinePlayback anim, string state)
+        public static bool AnimationEnded(AnimationNodeStateMachinePlayback anim, StringName state, ref bool started)
         {
-            return anim == null || anim.GetCurrentNode() != state || anim.GetCurrentPlayPosition() >= anim.GetCurrentLength();
+            if (anim == null) return true;
+            if (anim.GetCurrentNode() != state) return started && anim.GetFadingFromNode() != state;
+
+            started = true;
+            return anim.GetCurrentLength() > 0 && anim.GetCurrentPlayPosition() >= anim.GetCurrentLength();
         }
     }
 }

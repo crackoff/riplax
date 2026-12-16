@@ -22,7 +22,7 @@ namespace Riplax
 
         public override bool InterruptibleByCollision => false;
         public override bool InterruptibleByNotice => false;
-        public override float Timeout => delay;
+        public override float Timeout => 0;
 
         public override string ToString() => "Turn To Player";
     }

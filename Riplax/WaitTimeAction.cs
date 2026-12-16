@@ -19,7 +19,7 @@ namespace Riplax
 
         public override bool InterruptibleByCollision => true;
         public override bool InterruptibleByNotice => interruptible;
-        public override float Timeout => timeSeconds;
+        public override float Timeout => 0;
 
         public override string ToString() => "Wait time";
     }

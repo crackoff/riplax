@@ -15,8 +15,10 @@ namespace Riplax
         public override IEnumerator Execute(EnemyBehaviour3D e)
         {
             e.Play(animatorYellState, clip);
+            var started = false;
+            using var state = new StringName(animatorYellState);
             yield return null;
-            while (!Helpers.AnimationEnded(e.Animator, animatorYellState)) yield return null;
+            while (!Helpers.AnimationEnded(e.Animator, state, ref started)) yield return null;
             e.Play("Idle");
         }
 
