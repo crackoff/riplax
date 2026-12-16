@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Runtime.CompilerServices;
 using Godot;
 
@@ -8,8 +7,9 @@ namespace Riplax
     public class AStar3D
     {
         private readonly Node[,,] field;
-        private readonly List<Node> open = new();
-        private readonly List<Node> closed = new();
+        private readonly PriorityQueue<Node, float> open = new();
+        private readonly HashSet<Node> discovered = new();
+        private readonly HashSet<Node> closed = new();
         private readonly List<Node> path = new();
 
         public AStar3D(Node[,,] arr)
@@ -22,6 +22,7 @@ namespace Riplax
             if (s == null || tgt == null || s.o || tgt.o) { found = null; return false; }
 
             open.Clear();
+            discovered.Clear();
             closed.Clear();
             path.Clear();
 
@@ -31,7 +32,7 @@ namespace Riplax
             var b=s;
             b.g = 0;
             b.parent = null;
-            open.Add(b);
+            discovered.Add(b);
 
             do
             {
@@ -49,19 +50,14 @@ namespace Riplax
                 }
 
                 if (b == tgt) {
-                    // The whole path is basically needed only for gizmos, so here is the optimization point
-                    // For better performance, the only next point can be returned - the last node with non-null parent
-                    var q = new Stack<Node>();
-                    for (var p = tgt; p != null; p = p.parent) q.Push(p);
-                    while (q.TryPop(out b!)) path.Add(b);
+                    for (var p = tgt; p != null; p = p.parent) path.Add(p);
+                    path.Reverse();
                     found = path;
                     return true;
                 }
 
-                open.Remove(b);
                 closed.Add(b);
-
-                b = open.OrderBy(x => x.f).FirstOrDefault()!;
+                do { open.TryDequeue(out b, out _); } while (b != null && closed.Contains(b));
             } while (b != null);
 
             found = null;
@@ -71,13 +67,23 @@ namespace Riplax
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void Add(Node node, Node b, Node tgt)
         {
-            if (node.o) return;
-            if (closed.Contains(node) || open.Contains(node)) return;
+            if (node.o || closed.Contains(node)) return;
 
-            node.g = b.g + new Vector3(node.x - b.x, node.y - b.y, node.z - b.z).Length();
-            node.h = Mathf.Abs(node.x - tgt.x) + Mathf.Abs(node.y - tgt.y) + Mathf.Abs(node.z - tgt.z);
+            var x = node.x != b.x;
+            var y = node.y != b.y;
+            var z = node.z != b.z;
+            if (x && y && (field[node.x, b.y, b.z].o || field[b.x, node.y, b.z].o)) return;
+            if (x && z && (field[node.x, b.y, b.z].o || field[b.x, b.y, node.z].o)) return;
+            if (y && z && (field[b.x, node.y, b.z].o || field[b.x, b.y, node.z].o)) return;
+            if (x && y && z && (field[node.x, node.y, b.z].o || field[node.x, b.y, node.z].o || field[b.x, node.y, node.z].o)) return;
+
+            var g = b.g + new Vector3(node.x - b.x, node.y - b.y, node.z - b.z).Length();
+            if (!discovered.Add(node) && g >= node.g) return;
+
+            node.g = g;
+            node.h = new Vector3(node.x - tgt.x, node.y - tgt.y, node.z - tgt.z).Length();
             node.parent = b;
-            open.Add(node);
+            open.Enqueue(node, node.f);
         }
 
         public class Node

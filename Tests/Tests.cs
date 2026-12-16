@@ -101,5 +101,23 @@ public partial class Tests : Node
         for (var i = 0; i < 100; i++) a.TryFindPath(tgt, s, out _);
         bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
         GD.Print($"100 routes: {Time.GetTicksUsec() - start} us, {bytes} B");
+        var end = field[1, 1, 1];
+        Check(a.TryFindPath(end, s, out path) && Mathf.IsEqualApprox(end.g, Mathf.Sqrt(3)), "Diagonal cost");
+        field[1, 1, 0].o = true;
+        Check(a.TryFindPath(end, s, out path) && path.Count > 2, "No diagonal through edge");
+        field[1, 0, 0].o = field[0, 1, 0].o = field[0, 0, 1].o = true;
+        Check(!a.TryFindPath(end, s, out _), "No diagonal through faces");
+        field = new Riplax.AStar3D.Node[7, 1, 7];
+        for (var x = 0; x < 7; x++)
+        for (var z = 0; z < 7; z++)
+            field[x, 0, z] = new Riplax.AStar3D.Node { x = x, z = z };
+        foreach (var (x, z) in new[] { (4, 5), (0, 2), (3, 5), (3, 1), (5, 4), (6, 3) })
+            field[x, 0, z].o = true;
+
+        var maze = new Riplax.AStar3D(field);
+        Check(maze.TryFindPath(field[6, 0, 6], field[0, 0, 0], out _) &&
+              Mathf.IsEqualApprox(field[6, 0, 6].g, 8 + 2 * Mathf.Sqrt(2)), "Cheaper route to discovered node");
+        s.o = true;
+        Check(!a.TryFindPath(s, end, out _), "Blocked target");
     }
 }
