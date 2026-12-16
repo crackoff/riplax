@@ -8,6 +8,9 @@ namespace Riplax
     {
         [Export] public float visionReactionRange = 6f;
         [Export] public float visionSector = 45f;
+        [Export(PropertyHint.Range, "0,180")] public float verticalSector = 180f;
+        [Export] public bool useProximityArea;
+        [Export] public bool useAttackVolume;
         [Export] public float noiseReactionRange = 3f;
         [Export] public float attackRange = 1.2f;
 
@@ -20,6 +23,9 @@ namespace Riplax
 
         private EnemyBehaviour3D _enemy;
         private RayCast3D _ray;
+        private Area3D _proximity;
+        private ShapeCast3D _attack;
+        public bool InAttackRange { get; private set; }
         private bool _playerInSight;
         private bool _playerAudible;
         private bool _playerOnTop;
@@ -32,6 +38,24 @@ namespace Riplax
             _ray = new RayCast3D { Enabled = false };
             _ray.AddException(_enemy);
             AddChild(_ray);
+
+            if (useProximityArea)
+            {
+                var radius = Mathf.Max(visionReactionRange, Mathf.Max(noiseReactionRange, attackRange));
+                _proximity = new Area3D { CollisionLayer = 0, CollisionMask = World.playerLayer };
+                _proximity.AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = radius } });
+                AddChild(_proximity);
+            }
+
+            if (useAttackVolume)
+            {
+                _attack = new ShapeCast3D
+                {
+                    Enabled = false, CollisionMask = World.playerLayer, TargetPosition = Vector3.Zero,
+                    Shape = new SphereShape3D { Radius = attackRange },
+                };
+                AddChild(_attack);
+            }
         }
 
         private bool _visible;
@@ -42,9 +66,19 @@ namespace Riplax
         public void UpdateSensors()
         {
             _distance = GlobalPosition.DistanceTo(World.PlayerPosition);
-            _heard = !World.IsPlayerDead && _distance <= noiseReactionRange;
+            _heard = _seen = _visible = InAttackRange = false;
+            if (World.IsPlayerDead || (_proximity != null && !_proximity.OverlapsBody(World.player))) return;
+            _heard = _distance <= noiseReactionRange;
+            InAttackRange = _distance <= attackRange;
+            if (_attack != null && _distance <= attackRange + 2f)
+            {
+                _attack.ForceShapecastUpdate();
+                InAttackRange = false;
+                for (var i = 0; i < _attack.GetCollisionCount(); i++)
+                    if (_attack.GetCollider(i) == World.player) { InAttackRange = true; break; }
+            }
             var inSector = _distance <= visionReactionRange && IsPlayerInVisionSector(visionSector);
-            _visible = !World.IsPlayerDead && (inSector || _distance <= attackRange) && CheckVisibility();
+            _visible = (inSector || InAttackRange) && CheckVisibility();
             _seen = inSector && _visible;
         }
 
@@ -63,7 +97,9 @@ namespace Riplax
         public bool IsPlayerInVisionSector(float sectorAngleDeg)
         {
             var toPlayer = ToLocal(World.PlayerPosition);
-            return Mathf.Abs(Mathf.Atan2(toPlayer.X, -toPlayer.Z)) <= Mathf.DegToRad(sectorAngleDeg / 2f);
+            var horizontal = new Vector2(toPlayer.X, toPlayer.Z).Length();
+            return (horizontal < 0.001f || Mathf.Abs(Mathf.Atan2(toPlayer.X, -toPlayer.Z)) <= Mathf.DegToRad(sectorAngleDeg / 2f)) &&
+                   Mathf.Abs(Mathf.Atan2(toPlayer.Y, horizontal)) <= Mathf.DegToRad(verticalSector / 2f);
         }
 
         public bool CanSeePlayer() => _seen;

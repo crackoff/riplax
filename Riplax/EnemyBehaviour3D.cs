@@ -14,6 +14,10 @@ namespace Riplax
         [Export] public float jumpForce = 6f;
         [Export] public bool flying;
 
+        [ExportGroup("Pathfinding")]
+        [Export] public float repathDistance = 0.5f;
+        [Export] public float repathInterval = 0.25f;
+
         // Contexts
         public IEnemyContext3D EnemyContext { get; private set; }
 
@@ -51,6 +55,11 @@ namespace Riplax
             Agent = GetNodeOrNull<NavigationAgent3D>("Agent");
             EnemyContext = (IEnemyContext3D)this;
             HomePosition = GlobalPosition;
+            if (Agent != null)
+            {
+                Agent.LinkReached += OnLinkReached;
+                Agent.VelocityComputed += OnVelocityComputed;
+            }
             if (flying) MotionMode = MotionModeEnum.Floating;
 
             _actionTriggers = CreateTriggerConditions();
@@ -68,6 +77,7 @@ namespace Riplax
             if (EnemyContext.IsDead())
             {
                 ClearActionChain();
+                if (Agent != null) Agent.AvoidanceEnabled = false;
                 Velocity = Vector3.Zero;
                 SetPhysicsProcess(false);
                 return;
@@ -91,11 +101,34 @@ namespace Riplax
                     _currentParamValues[p.parameterName] = Mathf.Min(p.maxValue, _currentParamValues[p.parameterName] + p.recoverySpeed * Delta);
             }
 
-            var v = Speed;
-            if (!flying) v.Y = _jumpRequested ? jumpForce : Velocity.Y + GetGravity().Y * Delta;
+            _awaitingVelocity = Agent != null && Agent.AvoidanceEnabled && _link == null && !Speed.IsZeroApprox();
+            if (_awaitingVelocity) Agent.Velocity = Speed;
+            else
+            {
+                if (Agent != null && Agent.AvoidanceEnabled) Agent.Velocity = Vector3.Zero;
+                Move(Speed);
+            }
+        }
+
+        private void OnVelocityComputed(Vector3 v)
+        {
+            if (!_awaitingVelocity) return;
+            _awaitingVelocity = false;
+            Move(v);
+        }
+
+        private void Move(Vector3 v)
+        {
+            if (!flying && _link == null) v.Y = _jumpRequested ? jumpForce : Velocity.Y + GetGravity().Y * Delta;
             _jumpRequested = false;
             Velocity = v;
             MoveAndSlide();
+            if (_link != null && _linkT >= _link.duration)
+            {
+                _link = null;
+                _hasPath = false;
+                Velocity = Vector3.Zero;
+            }
 
             for (var i = 0; i < GetSlideCollisionCount(); i++)
             {
@@ -181,26 +214,80 @@ namespace Riplax
         #endregion
 
         #region Pathfinding
+        private bool _awaitingVelocity;
         private bool _hasPath;
+        private float _repathT;
+        private float _turnT;
+        private int _revision;
+        private int _next;
+        private readonly List<Vector3> _path = new();
+        private TraversalLink3D _link;
+        private Vector3 _from;
+        private Vector3 _to;
+        private float _linkT;
+        public Vector3 Target { get; private set; }
+        public bool Traversing => _link != null;
 
-        public bool MoveTo(Vector3 target, float speed)
+        public bool MoveTo(Vector3 target, float speed, float turnoverTime = 0)
         {
-            var next = target;
-            if (!flying)
+            if (_link != null) return Traverse();
+            Speed = Vector3.Zero;
+            if (flying && World.flightGrid == null || !flying && Agent == null) return false;
+            if (!flying && NavigationServer3D.MapGetIterationId(Agent.GetNavigationMap()) == 0) return true;
+
+            _repathT -= Delta;
+            if (!_hasPath || (flying && _revision != World.flightGrid.Revision) ||
+                (_repathT <= 0 && Target.DistanceSquaredTo(target) > repathDistance * repathDistance))
             {
-                if (Agent == null) return false;
-                if (NavigationServer3D.MapGetIterationId(Agent.GetNavigationMap()) == 0) return true;
-                if (!_hasPath || Agent.TargetPosition.DistanceSquaredTo(target) > 0.25f)
+                Target = target;
+                if (flying)
                 {
-                    Agent.TargetPosition = target;
-                    _hasPath = true;
+                    if (!World.flightGrid.TryFindPath(GlobalPosition, target, _path)) return false;
+                    _revision = World.flightGrid.Revision;
+                    _next = 0;
                 }
+                else Agent.TargetPosition = target;
+                _hasPath = true;
+                _repathT = repathInterval;
+            }
+
+            Vector3 next;
+            if (flying)
+            {
+                while (_next < _path.Count - 1 && GlobalPosition.DistanceTo(_path[_next]) < 0.1f) _next++;
+                next = _path[_next];
+            }
+            else
+            {
                 next = Agent.GetNextPathPosition();
+                if (_link != null) return Traverse();
                 if (!Agent.IsTargetReachable()) return false;
                 next.Y = GlobalPosition.Y;
             }
+
+            var delta = next - GlobalPosition;
+            if (delta.Dot(GlobalBasis.Z) > 0.01f && (_turnT += Delta) < turnoverTime) return true;
+            _turnT = 0;
             TurnTo(next);
-            Speed = GlobalPosition.DirectionTo(next) * speed;
+            Speed = delta.LimitLength(speed * Delta) / Delta;
+            return true;
+        }
+
+        private void OnLinkReached(Godot.Collections.Dictionary details)
+        {
+            if (!details.TryGetValue("owner", out var owner) || owner.AsGodotObject() is not TraversalLink3D link) return;
+            _link = link;
+            _from = GlobalPosition;
+            _to = details["link_exit_position"].AsVector3();
+            _linkT = 0;
+            TurnTo(_to);
+        }
+
+        private bool Traverse()
+        {
+            _linkT = Mathf.Min(_linkT + Delta, _link.duration);
+            var next = _link.GetPoint(_from, _to, _linkT / _link.duration);
+            Speed = (next - GlobalPosition) / Delta;
             return true;
         }
         #endregion
@@ -232,6 +319,8 @@ namespace Riplax
         {
             Speed = Vector3.Zero;
             _hasPath = false;
+            _link = null;
+            _turnT = 0;
             Audio?.Stop();
             Play("Idle");
         }

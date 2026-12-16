@@ -17,9 +17,9 @@ namespace Riplax
         public override IEnumerator Execute(EnemyBehaviour3D e)
         {
             e.Play(flyAnimation, clip);
-            while (!e.Sensors.PlayerInRadius(e.Sensors.attackRange))
+            while (e.Traversing || !e.Sensors.InAttackRange)
             {
-                if (!e.MoveTo(e.World.PlayerPosition, flySpeed)) break;
+                if (!e.MoveTo(e.World.PlayerPosition, flySpeed, turnoverTime)) break;
                 yield return null;
             }
             Break(e);

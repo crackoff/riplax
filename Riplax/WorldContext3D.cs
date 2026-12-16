@@ -6,6 +6,7 @@ namespace Riplax
     [GlobalClass]
     public partial class WorldContext3D : Node3D
     {
+        [Export] public FlightGrid3D flightGrid;
         [Export] public CharacterBody3D player;
         [Export(PropertyHint.Layers3DPhysics)] public uint occluderLayers = 1;
         [Export(PropertyHint.Layers3DPhysics)] public uint playerLayer = 2;
