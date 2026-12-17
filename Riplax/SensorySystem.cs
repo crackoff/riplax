@@ -61,25 +61,35 @@ namespace Riplax
         private bool _visible;
         private bool _seen;
         private bool _heard;
-        private float _distance;
+        public float Distance { get; private set; }
+        public bool Detected => _seen || _heard;
+        public bool Noticed => (_seen && !_playerInSight) || (_heard && !_playerAudible);
+        public bool Lost => !Detected && (_playerInSight || _playerAudible);
+        private float _reactionT;
 
-        public void UpdateSensors()
+        public void UpdateSensors(float elapsed)
         {
-            _distance = GlobalPosition.DistanceTo(World.PlayerPosition);
+            Distance = GlobalPosition.DistanceTo(World.PlayerPosition);
             _heard = _seen = _visible = InAttackRange = false;
-            if (World.IsPlayerDead || (_proximity != null && !_proximity.OverlapsBody(World.player))) return;
-            _heard = _distance <= noiseReactionRange;
-            InAttackRange = _distance <= attackRange;
-            if (_attack != null && _distance <= attackRange + 2f)
+            if (World.IsPlayerDead || (_proximity != null && !_proximity.OverlapsBody(World.player)))
+            {
+                _reactionT = 0;
+                return;
+            }
+            _heard = Distance <= noiseReactionRange;
+            InAttackRange = Distance <= attackRange;
+            if (_attack != null && Distance <= attackRange + 2f)
             {
                 _attack.ForceShapecastUpdate();
                 InAttackRange = false;
                 for (var i = 0; i < _attack.GetCollisionCount(); i++)
                     if (_attack.GetCollider(i) == World.player) { InAttackRange = true; break; }
             }
-            var inSector = _distance <= visionReactionRange && IsPlayerInVisionSector(visionSector);
+            var inSector = Distance <= visionReactionRange && IsPlayerInVisionSector(visionSector);
             _visible = (inSector || InAttackRange) && CheckVisibility();
             _seen = inSector && _visible;
+            if (!Detected) _reactionT = 0;
+            else if ((_reactionT += elapsed) < _enemy.reactionDelay) _seen = _heard = false;
         }
 
         private bool CheckVisibility()
@@ -92,7 +102,7 @@ namespace Riplax
 
         public bool IsPlayerVisible() => _visible;
 
-        public bool PlayerInRadius(float radius) => _distance <= radius;
+        public bool PlayerInRadius(float radius) => Distance <= radius;
 
         public bool IsPlayerInVisionSector(float sectorAngleDeg)
         {

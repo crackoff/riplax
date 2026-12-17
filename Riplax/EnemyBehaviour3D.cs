@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using Godot;
+using Interrupt = Riplax.EnemyAction3D.Interrupt;
 
 namespace Riplax
 {
@@ -18,6 +19,25 @@ namespace Riplax
         [Export] public float repathDistance = 0.5f;
         [Export] public float repathInterval = 0.25f;
 
+        [Export] public float stuckTime;
+        [Export] public int stuckRetries = 1;
+
+        [ExportGroup("Decisions")]
+        [Export] public int randomSeed;
+        [Export] public Godot.Collections.Array<EnemyActionTrigger> triggerPriorities = new();
+        [Export] public float decisionInterval;
+        [Export] public float farDistance;
+        [Export] public float farInterval = 0.5f;
+        [Export] public float sleepDistance;
+        [Export] public float memoryTime;
+        [Export] public float reactionDelay;
+        [Export] public float communicationRange;
+        [Export] public bool investigateSounds;
+        [Export] public float leashDistance;
+        [Export(PropertyHint.Range, "0,1,0.01")] public float aggression = 1;
+
+        [Signal] public delegate void ActionEndedEventHandler(EnemyAction3D action, EnemyActionState state);
+
         // Contexts
         public IEnemyContext3D EnemyContext { get; private set; }
 
@@ -30,6 +50,27 @@ namespace Riplax
         public EnemyAction3D CurrentAction => _currentAction;
         public float ActionTime { get; private set; }
         public float Delta { get; private set; }
+
+        public EnemyActionState ActionState { get; private set; }
+        public Random Random { get; private set; }
+        public Vector3 LastKnownPosition { get; private set; }
+        public Vector3 SoundPosition { get; private set; }
+        public bool RemembersPlayer => _memoryUntil > _time;
+        public Vector3 PursuitTarget => memoryTime > 0 && !Sensors.Detected ? LastKnownPosition :
+            flying ? World.PlayerPosition : World.player.GlobalPosition;
+
+        private readonly List<ActionChain3D> _available = new();
+        private readonly Dictionary<EnemyAction3D, double> _cooldowns = new();
+        private double _time;
+        private double _memoryUntil;
+        private float _decisionT;
+        private float _elapsed;
+        private bool _sound;
+        private bool _unreachable;
+        private bool _detected;
+        private bool _sleeping;
+        private bool _avoidance;
+        private ReturnHomeAction _returnHome;
 
         // Components
         public AnimationNodeStateMachinePlayback Animator { get; private set; }
@@ -55,21 +96,63 @@ namespace Riplax
             Agent = GetNodeOrNull<NavigationAgent3D>("Agent");
             EnemyContext = (IEnemyContext3D)this;
             HomePosition = GlobalPosition;
+            Random = randomSeed == 0 ? new Random() : new Random(randomSeed);
+            DecisionSystem.Enemy = this;
+            _decisionT = decisionInterval * (GetInstanceId() % 31) / 31f;
+            if (leashDistance > 0) _returnHome = new ReturnHomeAction { timeoutSec = 30 };
+            if (investigateSounds) World.Noise += OnNoise;
+            if (communicationRange > 0) World.Alert += OnAlert;
             if (Agent != null)
             {
+                _avoidance = Agent.AvoidanceEnabled;
                 Agent.LinkReached += OnLinkReached;
                 Agent.VelocityComputed += OnVelocityComputed;
             }
             if (flying) MotionMode = MotionModeEnum.Floating;
 
             _actionTriggers = CreateTriggerConditions();
+            for (var i = triggerPriorities.Count - 1; i >= 0; i--)
+            {
+                var trigger = triggerPriorities[i];
+                var j = _actionTriggers.FindLastIndex(t => t.Item2 == trigger);
+                if (j < 0) continue;
+                var item = _actionTriggers[j];
+                _actionTriggers.RemoveAt(j);
+                _actionTriggers.Insert(0, item);
+            }
+
             foreach (var c in actionChains)
             {
+                if (c == null || c.actions.Length == 0) continue;
                 if (!_actionChains.TryGetValue(c.trigger, out var chains)) _actionChains[c.trigger] = chains = new();
                 chains.Add(c);
             }
 
             foreach (var p in parameters) _currentParamValues[p.parameterName] = p.maxValue;
+        }
+
+        public override void _ExitTree()
+        {
+            if (World != null)
+            {
+                World.Noise -= OnNoise;
+                World.Alert -= OnAlert;
+            }
+            if (_currentAction != null) ClearActionChain();
+        }
+
+        private void OnNoise(Vector3 position, float intensity)
+        {
+            if (GlobalPosition.DistanceTo(position) > Sensors.noiseReactionRange * intensity) return;
+            SoundPosition = position;
+            _sound = true;
+        }
+
+        private void OnAlert(EnemyBehaviour3D sender, Vector3 position)
+        {
+            if (sender == this || _detected || GlobalPosition.DistanceTo(sender.GlobalPosition) > sender.communicationRange) return;
+            SoundPosition = position;
+            _sound = true;
         }
 
         public override void _PhysicsProcess(double delta)
@@ -83,16 +166,32 @@ namespace Riplax
                 return;
             }
 
-            Sensors.UpdateSensors();
             Delta = (float)delta;
-
+            _time += delta;
+            _elapsed += Delta;
+            _decisionT -= Delta;
             if (_currentAction != null)
             {
                 ActionTime += Delta;
-                if (CheckInterruption()) ClearActionChain();
+                if (_currentAction.Timeout > 0 && ActionTime >= _currentAction.Timeout)
+                    ClearActionChain(EnemyActionState.Failed);
             }
 
-            if (_currentAction == null) InitActionChain();
+            if (_decisionT <= 0 || EnemyContext.TookDamageInThisFrame || _sound || Sensors.PlayerOnTop)
+            {
+                var distance = GlobalPosition.DistanceTo(World.PlayerPosition);
+                _decisionT = farDistance > 0 && distance > farDistance ? farInterval : decisionInterval;
+                var sleep = sleepDistance > 0 && distance > sleepDistance && !_sound && !EnemyContext.TookDamageInThisFrame;
+                if (sleep != _sleeping)
+                {
+                    _sleeping = sleep;
+                    if (sleep) { ClearActionChain(); Velocity = Vector3.Zero; }
+                    if (Agent != null) Agent.AvoidanceEnabled = !sleep && _avoidance;
+                }
+                if (!_sleeping) Decide();
+                _elapsed = 0;
+            }
+            if (_sleeping) return;
             RunCurrentAction();
 
             foreach (var p in parameters)
@@ -144,54 +243,113 @@ namespace Riplax
         #region Action handling
         private List<(Func<bool>, EnemyActionTrigger)> CreateTriggerConditions() => new()
         {
-            (() => World.IsPlayerDead,                                      EnemyActionTrigger.NothingToDo),
             (() => EnemyContext.Exhausted,                                  EnemyActionTrigger.Exhausted),
             (() => EnemyContext.TookDamageInThisFrame,                      EnemyActionTrigger.TookDamage),
             (() => Sensors.PlayerOnTop,                                     EnemyActionTrigger.PlayerOnTop),
             (() => Sensors.PlayerCollision,                                 EnemyActionTrigger.PlayerCollision),
             (() => Sensors.EnemyCollision,                                  EnemyActionTrigger.EnemyCollision),
+            (() => _unreachable,                                            EnemyActionTrigger.Unreachable),
             (() => Sensors.CanHearPlayer() && !Sensors.PlayerAudible,       EnemyActionTrigger.NoticedPlayerNoise),
             (() => Sensors.CanSeePlayer() && !Sensors.PlayerInSight,        EnemyActionTrigger.NoticedPlayerSight),
-            (() => (Sensors.CanSeePlayer() || Sensors.CanHearPlayer()) && (Sensors.PlayerInSight || Sensors.PlayerAudible),
+            (() => Sensors.Detected && (Sensors.PlayerInSight || Sensors.PlayerAudible),
                                                                             EnemyActionTrigger.PlayerIsStillNear),
-            (() => (Sensors.PlayerInSight || Sensors.PlayerAudible) && !Sensors.CanSeePlayer() && !Sensors.CanHearPlayer(),
-                                                                            EnemyActionTrigger.PlayerHasGone),
+            (() => _sound,                                                  EnemyActionTrigger.SuspiciousSound),
+            (() => Sensors.Lost,                                            EnemyActionTrigger.PlayerHasGone),
             (() => _currentAction == null,                                  EnemyActionTrigger.NothingToDo),
         };
+
+        private void Decide()
+        {
+            Sensors.UpdateSensors(_elapsed);
+            if (Sensors.Detected)
+            {
+                LastKnownPosition = flying ? World.PlayerPosition : World.player.GlobalPosition;
+                _memoryUntil = _time + memoryTime;
+                if (!_detected && communicationRange > 0) World.Notify(this, LastKnownPosition);
+            }
+            _detected = Sensors.Detected;
+
+            if (leashDistance > 0 && GlobalPosition.DistanceTo(HomePosition) > leashDistance && _currentAction != _returnHome)
+            {
+                ClearActionChain();
+                _actionsQueue.Enqueue(_returnHome);
+                return;
+            }
+
+            if (_currentAction != null && _currentAction != _returnHome && CheckInterruption()) ClearActionChain();
+            if (_currentAction == null) InitActionChain();
+        }
 
         private void InitActionChain()
         {
             foreach (var (condition, trigger) in _actionTriggers)
             {
+                if (World.IsPlayerDead && trigger != EnemyActionTrigger.NothingToDo) continue;
                 if (!_actionChains.TryGetValue(trigger, out var chains) || !condition()) continue;
-                var chain = DecisionSystem.Pick(chains);
-                if (chain == null || chain.actions.Length == 0) continue;
+                _available.Clear();
+                foreach (var c in chains)
+                {
+                    if (c.nature == EnemyActionNature.Aggressive)
+                    {
+                        if (leashDistance > 0 && HomePosition.DistanceTo(World.player.GlobalPosition) > leashDistance) continue;
+                        if (aggression < 1 && Random.NextSingle() >= aggression) continue;
+                    }
+                    if (ReadyToRun(c)) _available.Add(c);
+                }
+
+                if (_available.Count == 0) continue;
+                var chain = DecisionSystem.Pick(_available);
+                if (chain == null) continue;
                 foreach (var t in chain.actions) _actionsQueue.Enqueue(t);
                 break;
             }
 
+            _sound = _unreachable = false;
             EnemyContext.Exhausted = false;
             EnemyContext.TookDamageInThisFrame = false;
             Sensors.ResetSensoryTriggers();
         }
 
-        private bool CheckInterruption()
+        private bool ReadyToRun(ActionChain3D chain)
         {
-            var newNotice = (Sensors.CanSeePlayer() && !Sensors.PlayerInSight) || (Sensors.CanHearPlayer() && !Sensors.PlayerAudible);
-            return (_currentAction.Timeout > 0 && ActionTime >= _currentAction.Timeout) ||
-                   ((Sensors.PlayerOnTop || Sensors.PlayerCollision) && _currentAction.InterruptibleByCollision) ||
-                   (newNotice && _currentAction.InterruptibleByNotice) ||
-                   (EnemyContext.TookDamageInThisFrame && _currentAction.InterruptibleByCollision);
+            foreach (var a in chain.actions)
+                if (a == null || (_cooldowns.TryGetValue(a, out var until) && _time < until)) return false;
+            return chain.actions[0].CanExecute(this);
         }
 
-        private void ClearActionChain()
+        private bool CheckInterruption()
         {
+            if (!_currentAction.overrideInterruptions)
+                return ((Sensors.PlayerOnTop || Sensors.PlayerCollision || EnemyContext.TookDamageInThisFrame) && _currentAction.InterruptibleByCollision) ||
+                       (Sensors.Noticed && _currentAction.InterruptibleByNotice);
+
+            var flags = _currentAction.interruptOn;
+            return ((flags & Interrupt.Collision) != 0 && (Sensors.PlayerOnTop || Sensors.PlayerCollision)) ||
+                   ((flags & Interrupt.Damage) != 0 && EnemyContext.TookDamageInThisFrame) ||
+                   ((flags & Interrupt.Notice) != 0 && Sensors.Noticed) ||
+                   ((flags & Interrupt.Lost) != 0 && Sensors.Lost) ||
+                   ((flags & Interrupt.Sound) != 0 && _sound) ||
+                   ((flags & Interrupt.Exhausted) != 0 && EnemyContext.Exhausted) ||
+                   ((flags & Interrupt.Enemy) != 0 && Sensors.EnemyCollision);
+        }
+
+        public void ClearActionChain(EnemyActionState state = EnemyActionState.Cancelled)
+        {
+            _actionsQueue.Clear();
             _currentAction?.Break(this);
-            (_currentCoroutine as IDisposable)?.Dispose();
             Stop();
+            if (_currentAction != null) EndAction(state);
+        }
+
+        private void EndAction(EnemyActionState state)
+        {
+            var action = _currentAction;
+            if (action.cooldown > 0) _cooldowns[action] = _time + action.cooldown;
+            ActionState = state;
+            (_currentCoroutine as IDisposable)?.Dispose();
             _currentCoroutine = null;
             _currentAction = null;
-            _actionsQueue.Clear();
+            EmitSignal(SignalName.ActionEnded, action, (int)state);
         }
 
         private void RunCurrentAction()
@@ -202,13 +360,21 @@ namespace Riplax
                 {
                     ActionTime = 0;
                     _currentAction = _actionsQueue.Dequeue();
-                    if (!_currentAction.CanExecute(this)) { ClearActionChain(); return; }
+                    if (!_currentAction.CanExecute(this) || (_cooldowns.TryGetValue(_currentAction, out var until) && _time < until))
+                    {
+                        ClearActionChain(EnemyActionState.Failed);
+                        return;
+                    }
+                    ActionState = EnemyActionState.Running;
                     _currentCoroutine = _currentAction.Execute(this);
                 }
 
-                if (_currentCoroutine.MoveNext()) return;
-                _currentCoroutine = null;
-                _currentAction = null;
+                if (_currentCoroutine.MoveNext())
+                {
+                    if (_currentCoroutine.Current is EnemyActionState state) ClearActionChain(state);
+                    return;
+                }
+                EndAction(EnemyActionState.Succeeded);
             }
         }
         #endregion
@@ -218,6 +384,9 @@ namespace Riplax
         private bool _hasPath;
         private float _repathT;
         private float _turnT;
+        private float _stuckT;
+        private int _retries;
+        private Vector3 _lastPosition;
         private int _revision;
         private int _next;
         private readonly List<Vector3> _path = new();
@@ -232,8 +401,24 @@ namespace Riplax
         {
             if (_link != null) return Traverse();
             Speed = Vector3.Zero;
-            if (flying && World.flightGrid == null || !flying && Agent == null) return false;
+            if ((flying && World.flightGrid == null) || (!flying && Agent == null)) return Unreachable();
             if (!flying && NavigationServer3D.MapGetIterationId(Agent.GetNavigationMap()) == 0) return true;
+
+            if (stuckTime > 0)
+            {
+                if (!_hasPath || GlobalPosition.DistanceSquaredTo(_lastPosition) > 0.01f)
+                {
+                    if (_hasPath) _retries = 0;
+                    _lastPosition = GlobalPosition;
+                    _stuckT = 0;
+                }
+                else if ((_stuckT += Delta) >= stuckTime)
+                {
+                    if (_retries++ >= stuckRetries) return Unreachable();
+                    _hasPath = false;
+                    _stuckT = 0;
+                }
+            }
 
             _repathT -= Delta;
             if (!_hasPath || (flying && _revision != World.flightGrid.Revision) ||
@@ -242,7 +427,7 @@ namespace Riplax
                 Target = target;
                 if (flying)
                 {
-                    if (!World.flightGrid.TryFindPath(GlobalPosition, target, _path)) return false;
+                    if (!World.flightGrid.TryFindPath(GlobalPosition, target, _path)) return Unreachable();
                     _revision = World.flightGrid.Revision;
                     _next = 0;
                 }
@@ -261,7 +446,7 @@ namespace Riplax
             {
                 next = Agent.GetNextPathPosition();
                 if (_link != null) return Traverse();
-                if (!Agent.IsTargetReachable()) return false;
+                if (!Agent.IsTargetReachable()) return Unreachable();
                 next.Y = GlobalPosition.Y;
             }
 
@@ -271,6 +456,13 @@ namespace Riplax
             TurnTo(next);
             Speed = delta.LimitLength(speed * Delta) / Delta;
             return true;
+        }
+
+        private bool Unreachable()
+        {
+            _unreachable = true;
+            Speed = Vector3.Zero;
+            return false;
         }
 
         private void OnLinkReached(Godot.Collections.Dictionary details)
@@ -320,7 +512,8 @@ namespace Riplax
             Speed = Vector3.Zero;
             _hasPath = false;
             _link = null;
-            _turnT = 0;
+            _turnT = _stuckT = 0;
+            _retries = 0;
             Audio?.Stop();
             Play("Idle");
         }

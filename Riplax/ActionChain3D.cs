@@ -6,7 +6,7 @@ namespace Riplax
     public partial class ActionChain3D : Resource
     {
         /// <summary>
-        /// For decision-making system, not in use for now
+        /// Used for aggression and utility scoring
         /// </summary>
         [Export] public EnemyActionNature nature;
 
@@ -24,5 +24,12 @@ namespace Riplax
         /// Chain of actions to execute
         /// </summary>
         [Export] public EnemyAction3D[] actions = [];
+
+        [ExportGroup("Utility")]
+        [Export] public float score = 1;
+        [Export] public float nearPlayer;
+        [Export] public float inSight;
+        [Export] public string parameterName;
+        [Export] public float parameterWeight;
     }
 }

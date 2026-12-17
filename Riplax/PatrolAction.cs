@@ -24,7 +24,7 @@ namespace Riplax
             while (true)
             {
                 var t = points[nextPatrolPoint].GlobalPosition;
-                if (e.GlobalPosition.DistanceTo(t) < turnoverDistance)
+                if (!e.Traversing && e.GlobalPosition.DistanceTo(t) < turnoverDistance)
                 {
                     nextPatrolPoint = (nextPatrolPoint + 1) % points.Length;
                     e.Stop();
@@ -32,7 +32,7 @@ namespace Riplax
                     while (e.ActionTime < stopT) yield return null;
                     e.Play(patrolAnimation, clip);
                 }
-                else if (!e.MoveTo(t, patrolSpeed)) { Break(e); yield break; }
+                else if (!e.MoveTo(t, patrolSpeed)) yield return EnemyActionState.Failed;
                 yield return null;
             }
         }

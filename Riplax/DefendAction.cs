@@ -18,7 +18,7 @@ namespace Riplax
 
         public override IEnumerator Execute(EnemyBehaviour3D e)
         {
-            var defendTime = (float)GD.RandRange(timeMin, timeMax);
+            var defendTime = Mathf.Lerp(timeMin, timeMax, e.Random.NextSingle());
             e.Speed = Vector3.Zero;
             e.EnemyContext.DamageReduction = (damageReduction, hitCost);
             e.Play(animationParam, clip);

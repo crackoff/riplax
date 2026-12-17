@@ -19,7 +19,8 @@ namespace Riplax
             e.Play(flyAnimation, clip);
             while (e.Traversing || !e.Sensors.InAttackRange)
             {
-                if (!e.MoveTo(e.World.PlayerPosition, flySpeed, turnoverTime)) break;
+                if (e.World.IsPlayerDead || !e.MoveTo(e.PursuitTarget, flySpeed, turnoverTime))
+                    yield return EnemyActionState.Failed;
                 yield return null;
             }
             Break(e);

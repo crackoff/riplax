@@ -12,7 +12,7 @@ namespace Riplax
 
         [Export] public bool waitUntilFull = true;
 
-        public override bool CanExecute(EnemyBehaviour3D e) => true;
+        public override bool CanExecute(EnemyBehaviour3D e) => e.TryGetParamMaxValue(parameterName, out _);
 
         public override IEnumerator Execute(EnemyBehaviour3D e)
         {

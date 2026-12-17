@@ -11,6 +11,16 @@ namespace Riplax
         [Export(PropertyHint.Layers3DPhysics)] public uint occluderLayers = 1;
         [Export(PropertyHint.Layers3DPhysics)] public uint playerLayer = 2;
 
+        [Signal] public delegate void NoiseEventHandler(Vector3 position, float intensity);
+        public event Action<EnemyBehaviour3D, Vector3> Alert;
+
+        public void MakeNoise(Vector3 position, float intensity = 1)
+        {
+            if (intensity > 0) EmitSignal(SignalName.Noise, position, intensity);
+        }
+
+        public void Notify(EnemyBehaviour3D sender, Vector3 position) => Alert?.Invoke(sender, position);
+
         private IPlayerContext3D _player;
 
         public Vector3 PlayerPosition => _player.GetCenter();

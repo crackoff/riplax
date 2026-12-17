@@ -12,16 +12,17 @@ namespace Riplax
             if (items == null || items.Count == 0) throw new ArgumentException("items empty");
             if (items.Count == 1) return items[0];
 
+            var random = Enemy?.Random ?? Random.Shared;
             var total = 0f;
             for (var i = 0; i < items.Count; i++)
-                total += Mathf.Max(0f, items[i].probability);
+                total += Score(items[i]);
 
-            if (total <= 0f) return items[Random.Shared.Next(items.Count)];
+            if (total <= 0f) return items[random.Next(items.Count)];
 
-            var r = Random.Shared.NextSingle() * total;
+            var r = random.NextSingle() * total;
             var cum = 0f;
             for (var i = 0; i < items.Count; i++) {
-                cum += Mathf.Max(0f, items[i].probability);
+                cum += Score(items[i]);
                 if (r < cum) return items[i];
             }
             return items[^1];

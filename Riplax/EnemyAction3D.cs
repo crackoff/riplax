@@ -8,6 +8,13 @@ namespace Riplax
     /// </summary>
     public abstract partial class EnemyAction3D : Resource
     {
+        [System.Flags]
+        public enum Interrupt { None = 0, Collision = 1, Damage = 2, Notice = 4, Lost = 8, Sound = 16, Exhausted = 32, Enemy = 64 }
+
+        [Export] public float cooldown;
+        [Export] public bool overrideInterruptions;
+        [Export] public Interrupt interruptOn;
+
         /// <summary>
         /// Checks if the action can be executed in the current context
         /// </summary>
@@ -22,7 +29,7 @@ namespace Riplax
         public abstract IEnumerator Execute(EnemyBehaviour3D e);
 
         /// <summary>
-        /// Called when action is being break
+        /// Called on failure or cancellation
         /// </summary>
         /// <param name="e"></param>
         public virtual void Break(EnemyBehaviour3D e){}

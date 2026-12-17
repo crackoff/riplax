@@ -11,12 +11,10 @@ namespace Riplax
         [Export] public string animatorAttackState = "Attack";
         [Export] public float timeoutSec = 15f;
 
-        public override bool CanExecute(EnemyBehaviour3D e) => e.EnemyContext.CanAttack();
+        public override bool CanExecute(EnemyBehaviour3D e) => !e.World.IsPlayerDead && e.EnemyContext.CanAttack() && e.Sensors.IsPlayerVisible();
 
         public override IEnumerator Execute(EnemyBehaviour3D e)
         {
-            if (!e.Sensors.IsPlayerVisible()) yield break;
-
             e.EnemyContext.AttackCallback(ResourceName, cost);
             e.Play(animatorAttackState, clip);
             var started = false;

@@ -16,7 +16,11 @@ namespace Riplax
         public override IEnumerator Execute(EnemyBehaviour3D e)
         {
             e.Play(patrolAnimation, clip);
-            while (!e.IsNearHome() && e.MoveTo(e.HomePosition, returnHomeSpeed)) yield return null;
+            while (e.Traversing || !e.IsNearHome())
+            {
+                if (!e.MoveTo(e.HomePosition, returnHomeSpeed)) yield return EnemyActionState.Failed;
+                yield return null;
+            }
             Break(e);
         }
 

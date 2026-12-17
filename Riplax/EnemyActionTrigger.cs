@@ -56,5 +56,7 @@ namespace Riplax
         /// Called when enemy is exhausted
         /// </summary>
         Exhausted,
+        SuspiciousSound,
+        Unreachable,
     }
 }
