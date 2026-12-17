@@ -1,0 +1,50 @@
+name: Riplax CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install Godot 4.8 .NET
+        working-directory: ${{ runner.temp }}
+        run: |
+          engine=Godot_v4.8-stable_mono_linux_x86_64
+          curl --fail --location --retry 3 -o godot.zip \
+            "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/$engine.zip"
+          echo 'f470bda737ca82c46049b8a94886f56242652b3d65e3dae40606a34a53d60324  godot.zip' | sha256sum --check
+          unzip -q godot.zip -d godot
+          binary=$(find "$PWD/godot" -type f -name 'Godot*_mono_linux*')
+          "$binary" --version
+          dotnet nuget add source "$(dirname "$binary")/GodotSharp/Tools/nupkgs" --name Godot
+          echo "GODOT=$binary" >> "$GITHUB_ENV"
+
+      - name: Build, run both suites and test the packaged add-on
+        run: |
+          tag=v0.0.0
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then tag="$GITHUB_REF_NAME"; fi
+          bash tools/verify.sh "$tag"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: riplax-source
+          path: |
+            dist/Riplax-*.zip
+            dist/Riplax-*.zip.sha256
+          if-no-files-found: error

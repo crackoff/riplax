@@ -1,0 +1,37 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using Riplax;
+
+public partial class PackageTest : Node
+{
+    public override void _Ready()
+    {
+        var classes = new HashSet<string>();
+        foreach (var item in ProjectSettings.GetGlobalClassList())
+            if (item["path"].AsString().StartsWith("res://addons/riplax/", StringComparison.Ordinal))
+                classes.Add(item["class"].AsString());
+
+        foreach (var type in typeof(ActionChain3D).Assembly.GetTypes())
+        {
+            if (type.Namespace != "Riplax" || !type.IsDefined(typeof(GlobalClassAttribute), false)) continue;
+            if (classes.Contains(type.Name)) continue;
+            GD.PrintErr($"Missing global class {type.Name}");
+            GetTree().Quit(1);
+            return;
+        }
+
+        var chain = new ActionChain3D { actions = [new WaitTimeAction { timeSeconds = 2 }] };
+        const string path = "res://Chain.tres";
+        if (ResourceSaver.Save(chain, path) != Error.Ok ||
+            ResourceLoader.Load<ActionChain3D>(path, "", ResourceLoader.CacheMode.Ignore)?.actions[0] is not WaitTimeAction { timeSeconds: 2 })
+        {
+            GD.PrintErr("Could not reload the packaged action chain");
+            GetTree().Quit(1);
+            return;
+        }
+
+        GD.Print($"PASS package with {classes.Count} registered classes and a saved action chain");
+        GetTree().Quit();
+    }
+}
