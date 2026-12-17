@@ -29,9 +29,11 @@ jobs:
           curl --fail --location --retry 3 -o godot.zip \
             "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/$engine.zip"
           echo 'f470bda737ca82c46049b8a94886f56242652b3d65e3dae40606a34a53d60324  godot.zip' | sha256sum --check
-          unzip -q godot.zip
-          dotnet nuget add source "$PWD/$engine/GodotSharp/Tools/nupkgs" --name Godot
-          echo "GODOT=$PWD/$engine/$engine" >> "$GITHUB_ENV"
+          unzip -q godot.zip -d godot
+          binary=$(find "$PWD/godot" -type f -name 'Godot*_mono_linux*')
+          "$binary" --version
+          dotnet nuget add source "$(dirname "$binary")/GodotSharp/Tools/nupkgs" --name Godot
+          echo "GODOT=$binary" >> "$GITHUB_ENV"
 
       - name: Build, run both suites and test the packaged add-on
         run: |
