@@ -20,6 +20,9 @@ public partial class Tests : Node
             Ground();
             Paths();
             Regressions();
+            Decisions();
+            Events();
+            Movement();
             GD.Print($"PASS {_checks} checks");
             GetTree().Quit();
         }
@@ -38,8 +41,15 @@ public partial class Tests : Node
 
     private TestEnemy Enemy(params ActionChain3D[] chains)
     {
-        var e = new TestEnemy { World = _world, actionChains = chains, flying = true,
-            parameters = [new EnemyParameter { parameterName = "Energy", maxValue = 1, recoverySpeed = 2 }] };
+        return Enemy(new TestEnemy(), chains);
+    }
+
+    private TestEnemy Enemy(TestEnemy e, params ActionChain3D[] chains)
+    {
+        e.World = _world;
+        e.actionChains = chains;
+        e.flying = true;
+        e.parameters = [new EnemyParameter { parameterName = "Energy", maxValue = 1, recoverySpeed = 2 }];
         e.AddChild(new SensorySystem { Name = "Sensors", noiseReactionRange = 0.5f });
         e.AddChild(new RandomDecisionSystem { Name = "DecisionSystem" });
         e.AddChild(new NavigationAgent3D { Name = "Agent" });
@@ -150,5 +160,121 @@ public partial class Tests : Node
         e.dead = true;
         e._PhysicsProcess(0.1);
         Check(e.CurrentAction == null && e.DamageReduction.reduction == 0, "Death breaks defence");
+    }
+
+    private void Decisions()
+    {
+        _player.Position = Vector3.Forward;
+        var sight = new ActionChain3D { trigger = EnemyActionTrigger.NoticedPlayerSight, actions = [new WaitTimeAction()] };
+        var damage = new ActionChain3D { trigger = EnemyActionTrigger.TookDamage, actions = [new DefendAction()] };
+        var e = Enemy(new TestEnemy { triggerPriorities = { EnemyActionTrigger.NoticedPlayerSight } }, damage, sight);
+        e.TookDamageInThisFrame = true;
+        e._PhysicsProcess(0.1);
+        Check(e.CurrentAction is WaitTimeAction, "Custom priority");
+
+        var a = Enemy(new TestEnemy { randomSeed = 97 });
+        var b = Enemy(new TestEnemy { randomSeed = 97 });
+        var same = true;
+        for (var i = 0; i < 20; i++)
+            same &= a.DecisionSystem.Pick([sight, damage]) == b.DecisionSystem.Pick([sight, damage]);
+        Check(same, "Deterministic zero-weight fallback");
+
+        var utility = new UtilityDecisionSystem { Enemy = e };
+        AddChild(utility);
+        sight.inSight = 2;
+        damage.parameterName = "Energy";
+        damage.parameterWeight = 3;
+        Check(utility.Pick([sight, damage]) == damage, "Utility with full parameter");
+        e.TryDeductFromParam("Energy", 1);
+        Check(utility.Pick([sight, damage]) == sight, "Utility with empty parameter");
+
+        var attack = new AttackAction { cooldown = 0.5f };
+        var chain = new ActionChain3D { nature = EnemyActionNature.Aggressive, actions = [attack] };
+        a = Enemy(chain);
+        b = Enemy(chain);
+        a._PhysicsProcess(0.1);
+        a._PhysicsProcess(0.1);
+        a._PhysicsProcess(0.1);
+        b._PhysicsProcess(0.1);
+        Check(a.attacks == 1 && b.attacks == 1 && a.ActionState == EnemyActionState.Succeeded, "Per-enemy cooldown");
+        a._PhysicsProcess(0.5);
+        Check(a.attacks == 2, "Cooldown expires");
+        e = Enemy(new TestEnemy { aggression = 0 }, chain);
+        e._PhysicsProcess(0.1);
+        Check(e.attacks == 0, "Aggression disabled");
+
+        e = Enemy(new TestEnemy { reactionDelay = 0.2f, memoryTime = 1 }, sight);
+        e._PhysicsProcess(0.1);
+        Check(!e.Sensors.Detected, "Reaction delay");
+        e._PhysicsProcess(0.1);
+        Check(e.Sensors.CanSeePlayer() && e.RemembersPlayer, "Delayed sight");
+        e.Sensors.verticalSector = 30;
+        _player.Position += Vector3.Up * 4;
+        e._PhysicsProcess(0.1);
+        Check(!e.Sensors.CanSeePlayer() && e.LastKnownPosition == Vector3.Forward, "Vertical angle and memory");
+        e._PhysicsProcess(1.1);
+        Check(!e.RemembersPlayer, "Memory expires");
+    }
+
+    private void Events()
+    {
+        _player.Position = Vector3.Back * 12;
+        var sound = new ActionChain3D { trigger = EnemyActionTrigger.SuspiciousSound, actions = [new WaitTimeAction()] };
+        var e = Enemy(new TestEnemy { investigateSounds = true }, sound);
+        _world.MakeNoise(Vector3.Left, 1);
+        e._PhysicsProcess(0.1);
+        Check(e.CurrentAction == null, "Weak noise");
+        _world.MakeNoise(Vector3.Left, 3);
+        e._PhysicsProcess(0.1);
+        Check(e.CurrentAction is WaitTimeAction && e.SoundPosition == Vector3.Left, "Strong noise");
+
+        var ally = Enemy(new TestEnemy { communicationRange = 4, Position = Vector3.Forward * 2 }, sound);
+        var far = Enemy(new TestEnemy { communicationRange = 4, Position = Vector3.Left * 12 }, sound);
+        var sender = Enemy(new TestEnemy { communicationRange = 4 });
+        _player.Position = Vector3.Forward;
+        sender._PhysicsProcess(0.1);
+        ally._PhysicsProcess(0.1);
+        far._PhysicsProcess(0.1);
+        Check(ally.CurrentAction is WaitTimeAction && far.CurrentAction == null, "Nearby alert only");
+
+        var wait = new WaitTimeAction { overrideInterruptions = true, interruptOn = EnemyAction3D.Interrupt.Damage };
+        var idle = new ActionChain3D { actions = [wait, new HealAction()] };
+        e = Enemy(idle, new ActionChain3D { trigger = EnemyActionTrigger.TookDamage, actions = [new StopAction()] });
+        var cancelled = false;
+        e.ActionEnded += (a, state) => cancelled |= a == wait && state == EnemyActionState.Cancelled;
+        e._PhysicsProcess(0.1);
+        e.Sensors.SetTrigger(SensorySystem.Trigger.PlayerCollision);
+        e._PhysicsProcess(0.1);
+        Check(!cancelled, "Collision ignored");
+        e.TookDamageInThisFrame = true;
+        e._PhysicsProcess(0.1);
+        Check(cancelled && e.CurrentAction == null && e.restored == 0, "Damage cancels queue");
+
+        e = Enemy(new ActionChain3D { actions = [new WaitParameterAction { parameterName = "Energy", timeoutSec = 0.1f, cooldown = 1 }, new HealAction()] });
+        e.TrySetParamValue("Energy", 0);
+        e._PhysicsProcess(0.1);
+        e._PhysicsProcess(0.1);
+        Check(e.ActionState == EnemyActionState.Failed && e.restored == 0, "Timeout clears queue");
+    }
+
+    private void Movement()
+    {
+        var grid = new FlightGrid3D { Position = -Vector3.One * 5, size = new Vector3I(10, 10, 10) };
+        AddChild(grid);
+        _world.flightGrid = grid;
+        _player.Position = Vector3.Forward * 4;
+        var e = Enemy(new TestEnemy { stuckTime = 0.15f, stuckRetries = 1 }, new ActionChain3D
+        {
+            actions = [new FlyToPlayerAction { flySpeed = 0, cooldown = 1 }, new HealAction()],
+        });
+        for (var i = 0; i < 4; i++) e._PhysicsProcess(0.1);
+        Check(e.CurrentAction is FlyToPlayerAction, "Stuck repath");
+        e._PhysicsProcess(0.1);
+        Check(e.ActionState == EnemyActionState.Failed && e.restored == 0, "Bounded stuck recovery");
+
+        e = Enemy(new TestEnemy { leashDistance = 2 });
+        e.Position = Vector3.Right * 3;
+        e._PhysicsProcess(0.1);
+        Check(e.CurrentAction is ReturnHomeAction && e.Speed.X < 0, "Leash returns home");
     }
 }
