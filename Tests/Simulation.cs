@@ -76,12 +76,28 @@ public partial class Simulation : Node
         for (var i = 0; i < 260 && player.Hp == 8; i++) yield return null;
         Check(player.Hp < 8, "Combat in attack volume");
         var hp = player.Hp;
-        for (var i = 0; i < 40; i++) yield return null;
+        for (var i = 0; i < 12; i++) yield return null;
+        Check(ground.CurrentAction is AttackAction && ground.Animator.GetCurrentNode() == "Attack", "Wait through attack transition");
+        for (var i = 0; i < 28; i++) yield return null;
         Check(ground.CurrentAction is not AttackAction && player.Hp == hp, "Animation completion");
         player.Position = new Vector3(11, 0.02f, 7);
         for (var i = 0; i < 66; i++) yield return null;
         Check(ground.CurrentAction is InvestigateAction { searchLastPosition: true }, "Search after losing contact");
+        player.Position = ground.Position - ground.GlobalBasis.Z * 1.6f;
+        for (var i = 0; i < 24; i++) yield return null;
+        Check(ground.Sensors.Detected && ground.CurrentAction is not InvestigateAction, "Reacquisition interrupts search");
         foreach (var e in _demo.enemies) e.QueueFree();
+        yield return null;
+
+        var lookout = Patrol(new Vector3(-4, 0, 2), new Vector3(-4, 0, 2));
+        player.Position = new Vector3(-4, 0, -3);
+        for (var i = 0; i < 30; i++) yield return null;
+        Check(!lookout.Sensors.CanSeePlayer() && !lookout.Sensors.CanHearPlayer(), "Wall blocks sight");
+        player.Position = new Vector3(-4, 0, 1);
+        for (var i = 0; i < 30; i++) yield return null;
+        Check(lookout.Sensors.CanSeePlayer() && lookout.Sensors.InAttackRange, "Clear ray and volume");
+        lookout.QueueFree();
+        player.Position = new Vector3(11, 0.02f, 7);
         yield return null;
 
         var jump = Patrol(new Vector3(-8, 0, -3), new Vector3(-8, 1.5f, -10));
