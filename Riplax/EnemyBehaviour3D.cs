@@ -232,12 +232,14 @@ namespace Riplax
                 Velocity = Vector3.Zero;
             }
 
+            if (!IsOnWall() && !IsOnCeiling()) return;
             for (var i = 0; i < GetSlideCollisionCount(); i++)
             {
                 var hit = GetSlideCollision(i);
-                if (hit.GetCollider() == World.player)
+                var other = hit.GetCollider();
+                if (other == World.player)
                     Sensors.SetTrigger(hit.GetNormal().Y < -0.5f ? SensorySystem.Trigger.PlayerOnTop : SensorySystem.Trigger.PlayerCollision);
-                else if (hit.GetCollider() is EnemyBehaviour3D)
+                else if (other is EnemyBehaviour3D)
                     Sensors.SetTrigger(SensorySystem.Trigger.EnemyCollision);
             }
         }
@@ -386,6 +388,7 @@ namespace Riplax
         private bool _awaitingVelocity;
         private bool _hasPath;
         private float _repathT;
+        private float _syncT;
         private float _turnT;
         private float _stuckT;
         private int _retries;
@@ -405,7 +408,8 @@ namespace Riplax
             if (_link != null) return Traverse();
             Speed = Vector3.Zero;
             if ((flying && World.flightGrid == null) || (!flying && Agent == null)) return Unreachable();
-            if (!flying && NavigationServer3D.MapGetIterationId(Agent.GetNavigationMap()) == 0) return true;
+            if (!flying && NavigationServer3D.MapGetIterationId(Agent.GetNavigationMap()) == 0)
+                return (_syncT += Delta) < 1f || Unreachable();
 
             if (stuckTime > 0)
             {
@@ -449,7 +453,13 @@ namespace Riplax
             {
                 next = Agent.GetNextPathPosition();
                 if (_link != null) return Traverse();
-                if (!Agent.IsTargetReachable()) return Unreachable();
+                // The first map iteration can precede the region update.
+                if (!Agent.IsTargetReachable())
+                {
+                    if ((_syncT += Delta) < 0.2f) return true;
+                    return Unreachable();
+                }
+                _syncT = 0;
                 next.Y = GlobalPosition.Y;
             }
 
@@ -515,7 +525,7 @@ namespace Riplax
             Speed = Vector3.Zero;
             _hasPath = false;
             _link = null;
-            _turnT = _stuckT = 0;
+            _turnT = _stuckT = _syncT = 0;
             _retries = 0;
             Audio?.Stop();
             Play("Idle");
