@@ -1,165 +1,57 @@
 <p align="center">
-  <img src="Assets/Docs/RiplaxLogo.png" alt="Riplax Logo" width="280"/>
+  <img src="Docs/RiplaxLogo.png" alt="Riplax Logo" width="280"/>
 </p>
 
 # Riplax
 
-A Unity 2D behavior AI framework for enemies. Features action chains with triggers, A* pathfinding, sensory systems (sight/hearing), and ScriptableObject-based actions.
+Riplax is a 3D enemy AI framework for Godot 4.8 .NET. Configure action chains in the Inspector, then let each enemy choose a chain in response to sight, sound, collisions, damage or other events. Ground enemies follow navigation meshes. Flyers use the Riplax 3D A* grid.
 
----
+## Run the demo
 
-## Minimal Setup
+Install Godot **4.8 .NET** and the **.NET 10 SDK**. Open [project.godot](project.godot), build the C# solution and press F5. For the command line, set `GODOT` to the Godot .NET executable and run these commands in the checkout.
 
-### 1. Create Enemy Context
-
-Implement `IEnemyContext2D` on your enemy script:
-
-```csharp
-public class MyEnemy : MonoBehaviour, IEnemyContext2D
-{
-    public bool TookDamageInThisFrame { get; set; }
-    public bool Exhausted { get; set; }
-    public (float reduction, float hitCost) DamageReduction { get; set; }
-    
-    public bool IsDead() => hp <= 0;
-    public bool CanAttack() => attackCooldown <= 0;
-    public void AttackCallback(string attackName, float cost) { /* handle attack */ }
-    public void Heal(float hp) { /* heal logic */ }
-}
+```sh
+dotnet build Riplax.sln
+"$GODOT" --headless --editor --import --path .
+"$GODOT" --path .
 ```
 
-### 2. Add Required Components
+The green player starts between two orange patrols. A blue flyer circles above the walls. The moving yellow box is an avoidance obstacle.
 
-Add to your enemy GameObject:
-- `EnemyBehaviour2D`
-- `SensorySystem`
-- `DecisionSystem` (use `RandomDecisionSystem`)
-- `Collider2D`
-- `Rigidbody2D`
-- `Animator`
+| Key | Action |
+|---|---|
+| WASD or arrows, Space | Move and jump |
+| N | Make a noise at the player's feet |
+| F | Hit nearby enemies and interrupt pursuit |
+| 1, 2, 3 | Move to the jump, isolated or climb platform |
+| 0 | Return to the floor |
+| G | Toggle debug labels, detection ranges, routes and targets |
+| R | Restart |
 
-> **Note:** Currently only `RandomDecisionSystem` is implemented, which selects action chains by probability. More sophisticated decision systems (utility AI, behavior trees) are a point for future enhancement.
+Press **G**, then **N**. Watch a patrol leave its route to investigate. Approach it, then break sight behind a wall and leave hearing range. Return during the search to interrupt it. Try **1** or **3** and make noise to draw a nearby guard onto a link. **2** is disconnected from the ground mesh. A flyer can still get there.
 
-### 3. Create Action Chains
+## Use Riplax in another project
 
-1. **Create actions**: `Right-click → Create → Riplax → [Action Type]`
-2. **Create chain**: `Right-click → Create → Riplax → Action Chain 2D`
-3. Configure chain:
-   - Set **Trigger** (e.g., `NoticedPlayerSight`)
-   - Set **Probability** (0-1)
-   - Add **Actions** to the list
+Copy [Riplax/](Riplax/) into a Godot .NET project and rebuild. The framework has no demo or test dependencies.
 
-### 4. Configure EnemyBehaviour2D
+1. Implement `IPlayerContext3D` on the player. Assign it to a `WorldContext3D` in your level.
+2. Derive your enemy from `EnemyBehaviour3D` and implement `IEnemyContext3D`. Assign its world and add a collision shape, a `Sensors` child and a `DecisionSystem` child.
+3. Use a navigation region and an `Agent` for ground enemies. For flight set `flying` and assign a `FlightGrid3D` to the world.
+4. Create `ActionChain3D` resources. Set each trigger and add actions in execution order. Assign the chains to the enemy.
 
-- Assign **Action Chains** list
-- Set **Patrol Points** (optional)
-- Configure **Pathfinding** range
-- Add **Parameters** if needed
+See the [configuration and extension guide](Docs/Configuration.md) for node types, layers, triggers, action settings, custom enemies and actions. The [walking](Demo/WalkingEnemy.tscn) and [flying](Demo/FlyingEnemy.tscn) scenes contain editable examples. [Demo.cs](Demo/Demo.cs) builds the arena, animation trees and patrol points at runtime.
 
-### 5. Implement Player Context
+## Tests
 
-Implement `IPlayerContext2D` on your player script:
+After building the solution, run the core and simulation suites with the same engine executable.
 
-```csharp
-public class MyPlayer : MonoBehaviour, IPlayerContext2D
-{
-    public bool IsDead() => hp <= 0;
-    public Vector3 GetCenter() => collider.bounds.center;
-}
+```sh
+"$GODOT" --headless --path . --fixed-fps 60 Tests.tscn
+"$GODOT" --headless --path . --fixed-fps 60 Tests/Simulation.tscn
 ```
 
-### 6. World Context
-
-Add `WorldContext2D` to your scene with:
-- Player reference (must implement `IPlayerContext2D`)
-- Occluder layers (walls/obstacles)
-- Player layer
-
----
-
-## Example
-
-See [Assets/DemoScene/](Assets/DemoScene/) for a complete working example with multiple enemy types and action configurations.
-
-> **Note:** Demo scene uses assets from [Prehistoric Platformer](https://www.gamedevmarket.net/asset/prehistoric-platformer-1-and-2-5284) by GameDev Market.
-
----
-
-## Available Actions
-
-| Action | Description |
-|--------|-------------|
-| `PatrolAction` | Walk between patrol points |
-| `AttackAction` | Trigger attack animation |
-| `RunToPlayerAction` | Chase player with pathfinding |
-| `FlyToPlayerAction` | Fly toward player |
-| `DefendAction` | Reduce incoming damage |
-| `HealAction` | Restore health |
-| `YellAction` | Alert animation/sound |
-| `StopAction` | Halt movement |
-| `WaitTimeAction` | Pause for duration |
-| `WaitParameterAction` | Wait based on parameter |
-| `ReturnHomeAction` | Go back to spawn |
-| `TurnToPlayerAction` | Face the player |
-
----
-
-## Triggers
-
-| Trigger | Fires When |
-|---------|------------|
-| `NothingToDo` | Idle state, no active behavior |
-| `NoticedPlayerSight` | Player enters vision cone |
-| `NoticedPlayerNoise` | Player enters noise range |
-| `PlayerIsStillNear` | Player remains detected |
-| `PlayerHasGone` | Player left detection |
-| `TookDamage` | Enemy receives damage |
-| `PlayerOnTop` | Player jumps on enemy |
-| `PlayerCollision` | Physical contact with player |
-| `EnemyCollision` | Contact with another enemy |
-| `Exhausted` | Stamina depleted |
-
----
-
-## Architecture
-
-```mermaid
-flowchart TB
-    subgraph EnemyBehaviour2D
-        SS["SensorySystem<br/>• Vision cone<br/>• Noise range<br/>• Collisions"]
-        DS["DecisionSystem<br/>• Picks chain by<br/>trigger & probability"]
-        AS["AStar2D<br/>• Pathfinding<br/>• Ground tiles"]
-        
-        SS --> T
-        DS --> T
-        
-        T["EnemyActionTrigger<br/>NothingToDo, NoticedPlayerSight,<br/>PlayerCollision, TookDamage, ..."]
-        T --> AC
-        
-        AC["ActionChain2D"]
-        subgraph AC["ActionChain2D"]
-            A1["Action 1"] --> A2["Action 2"] --> A3["Action 3"]
-        end
-    end
-    
-    subgraph Actions["EnemyAction2D - ScriptableObjects"]
-        PatrolAction
-        AttackAction
-        RunToPlayerAction
-        FlyToPlayerAction
-        YellAction
-        DefendAction
-        HealAction
-        StopAction
-        WaitAction
-        ReturnHomeAction
-    end
-    
-    AC -.-> Actions
-```
-
----
+Both suites print a PASS count and return a nonzero exit code for a failed assertion. See [performance runs](Docs/Performance.md) for 10, 50 and 100 enemies, and [migration notes](Docs/Migration.md) for the original behaviour and confirmed issues.
 
 ## License
 
-This project is licensed under the [Riplax License](LICENSE) — free for personal and commercial use with attribution required.
+[Riplax License](LICENSE). Attribution is required. Commercial products must also credit Riplax in their credits, documentation or About section.
