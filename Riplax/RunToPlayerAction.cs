@@ -19,7 +19,8 @@ namespace Riplax
             e.Play(runAnimation, clip);
             while (e.Traversing || !e.Sensors.InAttackRange)
             {
-                if (e.World.IsPlayerDead || !e.MoveTo(e.PursuitTarget, runSpeed, turnoverTime))
+                if (e.World.IsPlayerDead || (e.memoryTime > 0 && !e.Sensors.Detected && !e.RemembersPlayer) ||
+                    !e.MoveTo(e.PursuitTarget, runSpeed, turnoverTime))
                     yield return EnemyActionState.Failed;
                 yield return null;
             }

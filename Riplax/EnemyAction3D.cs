@@ -6,6 +6,7 @@ namespace Riplax
     /// <summary>
     /// Base interface for enemy action
     /// </summary>
+    [GlobalClass]
     public abstract partial class EnemyAction3D : Resource
     {
         [System.Flags]

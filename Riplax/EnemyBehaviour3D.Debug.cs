@@ -13,6 +13,7 @@ namespace Riplax
         private ImmediateMesh _mesh;
         private StringBuilder _qSb;
         private float _drawT;
+        private EnemyActionTrigger _trigger;
 
         private void DrawGizmos()
         {
@@ -52,7 +53,7 @@ namespace Riplax
             _qSb.AppendLine();
             foreach (var (condition, trigger) in _actionTriggers)
             {
-                if (!condition()) continue;
+                if (!condition() && (trigger != _trigger || _currentAction == null)) continue;
                 _qSb.Append(trigger).Append(' ');
                 if (!_actionChains.TryGetValue(trigger, out var chains)) continue;
                 foreach (var c in chains)

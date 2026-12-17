@@ -67,9 +67,9 @@ namespace Riplax
         public bool Lost => !Detected && (_playerInSight || _playerAudible);
         private float _reactionT;
 
-        public void UpdateSensors(float elapsed)
+        internal void UpdateSensors(Vector3 player, float distance, float elapsed)
         {
-            Distance = GlobalPosition.DistanceTo(World.PlayerPosition);
+            Distance = distance;
             _heard = _seen = _visible = InAttackRange = false;
             if (World.IsPlayerDead || (_proximity != null && !_proximity.OverlapsBody(World.player)))
             {
@@ -85,17 +85,18 @@ namespace Riplax
                 for (var i = 0; i < _attack.GetCollisionCount(); i++)
                     if (_attack.GetCollider(i) == World.player) { InAttackRange = true; break; }
             }
-            var inSector = Distance <= visionReactionRange && IsPlayerInVisionSector(visionSector);
-            _visible = (inSector || InAttackRange) && CheckVisibility();
+            var local = ToLocal(player);
+            var inSector = Distance <= visionReactionRange && InSector(local, visionSector);
+            _visible = (inSector || InAttackRange) && CheckVisibility(local);
             _seen = inSector && _visible;
             if (!Detected) _reactionT = 0;
             else if ((_reactionT += elapsed) < _enemy.reactionDelay) _seen = _heard = false;
         }
 
-        private bool CheckVisibility()
+        private bool CheckVisibility(Vector3 local)
         {
             _ray.CollisionMask = World.occluderLayers;
-            _ray.TargetPosition = ToLocal(World.PlayerPosition);
+            _ray.TargetPosition = local;
             _ray.ForceRaycastUpdate();
             return !_ray.IsColliding();
         }
@@ -104,9 +105,10 @@ namespace Riplax
 
         public bool PlayerInRadius(float radius) => Distance <= radius;
 
-        public bool IsPlayerInVisionSector(float sectorAngleDeg)
+        public bool IsPlayerInVisionSector(float sectorAngleDeg) => InSector(ToLocal(World.PlayerPosition), sectorAngleDeg);
+
+        private bool InSector(Vector3 toPlayer, float sectorAngleDeg)
         {
-            var toPlayer = ToLocal(World.PlayerPosition);
             var horizontal = new Vector2(toPlayer.X, toPlayer.Z).Length();
             return (horizontal < 0.001f || Mathf.Abs(Mathf.Atan2(toPlayer.X, -toPlayer.Z)) <= Mathf.DegToRad(sectorAngleDeg / 2f)) &&
                    Mathf.Abs(Mathf.Atan2(toPlayer.Y, horizontal)) <= Mathf.DegToRad(verticalSector / 2f);

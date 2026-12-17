@@ -31,7 +31,17 @@ public partial class Player : CharacterBody3D, IPlayerContext3D
 
         v.Y = Input.IsKeyPressed(Key.Space) && IsOnFloor() ? jumpForce : Velocity.Y + GetGravity().Y * (float)delta;
         Velocity = v;
+        var grounded = IsOnFloor();
         MoveAndSlide();
+        if (!grounded && IsOnFloor())
+        {
+            for (var i = 0; i < GetSlideCollisionCount(); i++)
+            {
+                var hit = GetSlideCollision(i);
+                if (hit.GetNormal().Y > 0.5f && hit.GetCollider() is EnemyBehaviour3D e)
+                    e.Sensors.SetTrigger(SensorySystem.Trigger.PlayerOnTop);
+            }
+        }
         if (Position.Y < -4) Position = new Vector3(0, 0.1f, 6);
     }
 }

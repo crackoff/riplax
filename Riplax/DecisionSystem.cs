@@ -3,6 +3,7 @@ using Godot;
 
 namespace Riplax
 {
+    [GlobalClass]
     public abstract partial class DecisionSystem : Node
     {
         public EnemyBehaviour3D Enemy { get; internal set; }

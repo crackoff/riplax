@@ -41,10 +41,8 @@ interruptOn = 23
 [sub_resource type="Resource" id="Turn"]
 script = ExtResource("TurnToPlayerAction")
 
-
 [sub_resource type="Resource" id="Stop"]
 script = ExtResource("StopAction")
-
 
 [sub_resource type="Resource" id="Listen"]
 script = ExtResource("WaitTimeAction")
@@ -63,7 +61,6 @@ interruptOn = 10
 [sub_resource type="Resource" id="Yell"]
 script = ExtResource("YellAction")
 
-
 [sub_resource type="Resource" id="Hit"]
 script = ExtResource("AttackAction")
 resource_name = "Strike"
@@ -72,7 +69,6 @@ cooldown = 0.4
 
 [sub_resource type="Resource" id="Investigate"]
 script = ExtResource("InvestigateAction")
-
 
 [sub_resource type="Resource" id="Search"]
 script = ExtResource("InvestigateAction")
