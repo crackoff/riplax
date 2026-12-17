@@ -32,7 +32,11 @@ Press **G**, then **N**. Watch a patrol leave its route to investigate. Approach
 
 ## Use Riplax in another project
 
-Copy [Riplax/](Riplax/) into a Godot .NET project and rebuild. The framework has no demo or test dependencies.
+Download `Riplax-X.Y.Z.zip` and its `.zip.sha256` file from [Releases](https://github.com/crackoff/riplax/releases). Verify the digest from the download directory with `shasum -a 256 -c Riplax-X.Y.Z.zip.sha256`. Use the version in the filenames.
+
+Extract the package into the Godot project root and rebuild. It contains only `addons/riplax/` with the framework source, script UIDs and license. The automatic GitHub source archives contain the entire repository. For a development checkout you can also copy [Riplax/](Riplax/) to `addons/riplax/` along with [LICENSE](LICENSE).
+
+Keep the script paths and UIDs stable. For upgrades, replace the whole add-on directory to remove retired files. Store game-specific actions separately. Commit the installed files with the game so a clean checkout works offline.
 
 1. Implement `IPlayerContext3D` on the player. Assign it to a `WorldContext3D` in your level.
 2. Derive your enemy from `EnemyBehaviour3D` and implement `IEnemyContext3D`. Assign its world and add a collision shape, a `Sensors` child and a `DecisionSystem` child.
@@ -51,6 +55,14 @@ After building the solution, run the core and simulation suites with the same en
 ```
 
 Both suites print a PASS count and return a nonzero exit code for a failed assertion. See [performance runs](Docs/Performance.md) for 10, 50 and 100 enemies, and [migration notes](Docs/Migration.md) for the original behaviour and confirmed issues.
+
+## Release workflow
+
+Pull requests against `main` and pushes to `main` run the builds, both suites and an installation check. The check opens a separate project with the packaged source, verifies Godot's global class registrations and reloads an action chain from disk. CI uploads the ZIP and SHA-256 file as the `riplax-source` artifact. Branch builds use the placeholder version `0.0.0`.
+
+To run the checks locally on macOS or Linux, install Python 3 and unzip, set `GODOT` to the absolute path of the .NET editor and run `bash tools/verify.sh v1.0.0`. This writes the candidate to `dist/` and does not publish it.
+
+To publish, tag the reviewed commit on `main` with a new stable version like `v1.0.0` and push that tag. GitHub Actions validates the tag, runs the same checks and publishes the tested files with generated release notes. The publishing job uses the repository token. It needs no personal token. Publish fixes under a new version so existing pins remain reproducible.
 
 ## License
 
