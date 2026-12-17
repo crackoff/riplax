@@ -162,6 +162,8 @@ namespace Riplax
                 ClearActionChain();
                 if (Agent != null) Agent.AvoidanceEnabled = false;
                 Velocity = Vector3.Zero;
+                showGizmos = false;
+                DrawGizmos();
                 SetPhysicsProcess(false);
                 return;
             }
@@ -193,6 +195,7 @@ namespace Riplax
             }
             if (_sleeping) return;
             RunCurrentAction();
+            if (showGizmos || _label != null && _label.Visible) DrawGizmos();
 
             foreach (var p in parameters)
             {
