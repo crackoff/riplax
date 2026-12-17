@@ -1,0 +1,191 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Demo/WalkingEnemy.cs" id="Enemy"]
+[ext_resource type="Script" path="res://Riplax/ActionChain3D.cs" id="ActionChain3D"]
+[ext_resource type="Script" path="res://Riplax/EnemyParameter.cs" id="EnemyParameter"]
+[ext_resource type="Script" path="res://Riplax/SensorySystem.cs" id="SensorySystem"]
+[ext_resource type="Script" path="res://Riplax/RandomDecisionSystem.cs" id="RandomDecisionSystem"]
+[ext_resource type="Script" path="res://Riplax/PatrolAction.cs" id="PatrolAction"]
+[ext_resource type="Script" path="res://Riplax/ReturnHomeAction.cs" id="ReturnHomeAction"]
+[ext_resource type="Script" path="res://Riplax/TurnToPlayerAction.cs" id="TurnToPlayerAction"]
+[ext_resource type="Script" path="res://Riplax/StopAction.cs" id="StopAction"]
+[ext_resource type="Script" path="res://Riplax/WaitTimeAction.cs" id="WaitTimeAction"]
+[ext_resource type="Script" path="res://Riplax/RunToPlayerAction.cs" id="RunToPlayerAction"]
+[ext_resource type="Script" path="res://Riplax/YellAction.cs" id="YellAction"]
+[ext_resource type="Script" path="res://Riplax/AttackAction.cs" id="AttackAction"]
+[ext_resource type="Script" path="res://Riplax/InvestigateAction.cs" id="InvestigateAction"]
+[ext_resource type="Script" path="res://Riplax/DefendAction.cs" id="DefendAction"]
+
+[sub_resource type="CapsuleShape3D" id="Body"]
+radius = 0.35
+height = 1.4
+
+[sub_resource type="Resource" id="Stamina"]
+script = ExtResource("EnemyParameter")
+parameterName = "Stamina"
+maxValue = 5.0
+recoverySpeed = 0.5
+
+[sub_resource type="Resource" id="Home"]
+script = ExtResource("ReturnHomeAction")
+timeoutSec = 15.0
+overrideInterruptions = true
+interruptOn = 23
+
+[sub_resource type="Resource" id="Patrol"]
+script = ExtResource("PatrolAction")
+patrolSpeed = 0.8
+overrideInterruptions = true
+interruptOn = 23
+
+[sub_resource type="Resource" id="Turn"]
+script = ExtResource("TurnToPlayerAction")
+
+
+[sub_resource type="Resource" id="Stop"]
+script = ExtResource("StopAction")
+
+
+[sub_resource type="Resource" id="Listen"]
+script = ExtResource("WaitTimeAction")
+timeSeconds = 2.0
+interruptible = true
+
+[sub_resource type="Resource" id="Recover"]
+script = ExtResource("WaitTimeAction")
+timeSeconds = 0.5
+
+[sub_resource type="Resource" id="Chase"]
+script = ExtResource("RunToPlayerAction")
+overrideInterruptions = true
+interruptOn = 10
+
+[sub_resource type="Resource" id="Yell"]
+script = ExtResource("YellAction")
+
+
+[sub_resource type="Resource" id="Hit"]
+script = ExtResource("AttackAction")
+resource_name = "Strike"
+cost = 1.0
+cooldown = 0.4
+
+[sub_resource type="Resource" id="Investigate"]
+script = ExtResource("InvestigateAction")
+
+
+[sub_resource type="Resource" id="Search"]
+script = ExtResource("InvestigateAction")
+searchLastPosition = true
+searchTime = 3.0
+
+[sub_resource type="Resource" id="Block"]
+script = ExtResource("DefendAction")
+timeMin = 0.4
+timeMax = 1.2
+
+[sub_resource type="Resource" id="Idle"]
+script = ExtResource("ActionChain3D")
+trigger = 0
+nature = 0
+probability = 1.0
+actions = [SubResource("Home"), SubResource("Patrol")]
+
+[sub_resource type="Resource" id="Sight"]
+script = ExtResource("ActionChain3D")
+trigger = 1
+nature = 1
+probability = 1.0
+actions = [SubResource("Chase"), SubResource("Hit"), SubResource("Recover")]
+
+[sub_resource type="Resource" id="Noise"]
+script = ExtResource("ActionChain3D")
+trigger = 2
+nature = 1
+probability = 1.0
+actions = [SubResource("Stop"), SubResource("Turn"), SubResource("Listen")]
+
+[sub_resource type="Resource" id="Nearby"]
+script = ExtResource("ActionChain3D")
+trigger = 3
+nature = 1
+probability = 1.0
+actions = [SubResource("Chase"), SubResource("Hit"), SubResource("Recover")]
+
+[sub_resource type="Resource" id="Lost"]
+script = ExtResource("ActionChain3D")
+trigger = 4
+nature = 0
+probability = 1.0
+actions = [SubResource("Search")]
+
+[sub_resource type="Resource" id="Damage"]
+script = ExtResource("ActionChain3D")
+trigger = 5
+nature = 2
+probability = 1.0
+actions = [SubResource("Block")]
+
+[sub_resource type="Resource" id="Sound"]
+script = ExtResource("ActionChain3D")
+trigger = 10
+nature = 0
+probability = 1.0
+actions = [SubResource("Investigate")]
+
+[sub_resource type="Resource" id="Blocked"]
+script = ExtResource("ActionChain3D")
+trigger = 11
+nature = 0
+probability = 1.0
+actions = [SubResource("Turn"), SubResource("Listen")]
+
+[node name="WalkingEnemy" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 7
+script = ExtResource("Enemy")
+actionChains = [SubResource("Idle"), SubResource("Sight"), SubResource("Noise"), SubResource("Nearby"), SubResource("Lost"), SubResource("Damage"), SubResource("Sound"), SubResource("Blocked")]
+parameters = [SubResource("Stamina")]
+flying = false
+randomSeed = 17
+stuckTime = 1.5
+decisionInterval = 0.1
+farDistance = 14.0
+farInterval = 0.35
+memoryTime = 8.0
+reactionDelay = 0.15
+communicationRange = 9.0
+investigateSounds = true
+leashDistance = 19.0
+
+[node name="Body" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.7, 0)
+shape = SubResource("Body")
+
+[node name="Sensors" type="Node3D" parent="."]
+position = Vector3(0, 0.8, 0)
+script = ExtResource("SensorySystem")
+visionReactionRange = 8.0
+visionSector = 105.0
+verticalSector = 120.0
+noiseReactionRange = 3.5
+attackRange = 1.1
+useProximityArea = true
+useAttackVolume = true
+
+[node name="DecisionSystem" type="Node" parent="."]
+script = ExtResource("RandomDecisionSystem")
+
+[node name="Audio" type="AudioStreamPlayer3D" parent="."]
+
+[node name="Agent" type="NavigationAgent3D" parent="."]
+path_desired_distance = 0.25
+target_desired_distance = 0.3
+navigation_layers = 3
+avoidance_enabled = true
+radius = 0.43
+height = 1.4
+max_speed = 4.0
+neighbor_distance = 4.0
+time_horizon_agents = 0.9
+avoidance_priority = 0.6
